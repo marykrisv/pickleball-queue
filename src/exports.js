@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatDuration, todayISO } from './util.js';
+import { formatDuration, todayISO, hasScore, formatScore } from './util.js';
 
 // ============================================================
 // Leaderboard computation
@@ -67,12 +67,27 @@ export function exportCsv(session) {
   });
   rows.push('');
   rows.push(['Game Log'].map(escapeCsv).join(','));
-  rows.push(['#', 'Time', 'Court', 'Source', 'Duration', 'Winners', 'Losers'].map(escapeCsv).join(','));
+  // Scores go in two numeric columns: a single "11-7" cell is read as a date by spreadsheets.
+  rows.push(
+    ['#', 'Time', 'Court', 'Source', 'Duration', 'Winners', 'Losers', 'Winner Score', 'Loser Score']
+      .map(escapeCsv)
+      .join(',')
+  );
   [...session.history].reverse().forEach((h, i) => {
     const time = new Date(h.time).toLocaleString();
     const dur = h.durationMs != null ? formatDuration(h.durationMs) : '';
     rows.push(
-      [i + 1, time, h.court, h.source || '', dur, h.winners.join(' & '), h.losers.join(' & ')]
+      [
+        i + 1,
+        time,
+        h.court,
+        h.source || '',
+        dur,
+        h.winners.join(' & '),
+        h.losers.join(' & '),
+        hasScore(h) ? h.winnerScore : '',
+        hasScore(h) ? h.loserScore : '',
+      ]
         .map(escapeCsv)
         .join(',')
     );
@@ -111,7 +126,8 @@ export async function exportMarkdown(session, onResult) {
     [...session.history].reverse().forEach((h, i) => {
       const t = new Date(h.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const dur = h.durationMs != null ? ` (${formatDuration(h.durationMs)})` : '';
-      lines.push(`${i + 1}. **Court ${h.court}**${dur} — ${h.winners.join(' & ')} def. ${h.losers.join(' & ')} _(${t})_`);
+      const score = hasScore(h) ? ` ${formatScore(h)}` : '';
+      lines.push(`${i + 1}. **Court ${h.court}**${dur} — ${h.winners.join(' & ')} def. ${h.losers.join(' & ')}${score} _(${t})_`);
     });
   }
   const md = lines.join('\n');
@@ -150,6 +166,8 @@ export function exportJson(session) {
       durationMs: h.durationMs,
       winners: h.winners,
       losers: h.losers,
+      winnerScore: hasScore(h) ? h.winnerScore : null,
+      loserScore: hasScore(h) ? h.loserScore : null,
     })),
   };
   downloadFile(`pickleball_${safeFilenamePart(session)}.json`, JSON.stringify(data, null, 2), 'application/json');
@@ -249,19 +267,20 @@ export function exportPdf(session, onResult) {
       autoTable(doc, {
         startY: y,
         margin: { left: margin, right: margin },
-        head: [['#', 'Court', 'Winners', 'Losers', 'Time', 'Duration']],
+        head: [['#', 'Court', 'Winners', 'Losers', 'Score', 'Time', 'Duration']],
         body: [...session.history].reverse().map((h, i) => {
           const t = new Date(h.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           const dur = h.durationMs != null ? formatDuration(h.durationMs) : '-';
-          return [i + 1, 'Court ' + h.court, h.winners.join(' & '), h.losers.join(' & '), t, dur];
+          return [i + 1, 'Court ' + h.court, h.winners.join(' & '), h.losers.join(' & '), formatScore(h, '-') || '-', t, dur];
         }),
         styles: { fontSize: 8.5, cellPadding: 3.5 },
         headStyles: { fillColor: [240, 253, 244], textColor: gray, fontStyle: 'bold', fontSize: 7 },
         columnStyles: {
           0: { cellWidth: 24, halign: 'right' },
           1: { cellWidth: 46 },
-          4: { cellWidth: 42 },
-          5: { cellWidth: 52, halign: 'right' },
+          4: { cellWidth: 44, halign: 'center' },
+          5: { cellWidth: 42 },
+          6: { cellWidth: 52, halign: 'right' },
         },
         didParseCell: (data) => {
           if (data.section === 'body' && data.column.index === 2) {

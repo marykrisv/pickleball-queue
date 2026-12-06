@@ -34,6 +34,7 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
   - **Winners / losers brackets** — winners play winners and losers play losers, alternating
   - **Round robin** — all four rotate off after each game, and partners and opponents are mixed so people play with different players
 - Live per-court timers; durations captured into history
+- Score entry on each court: type both teams' scores and save; the higher score wins, and scores show in the game history and exports
 - Undo (Cmd/Ctrl+Z) for every mutation
 - Session name + date with live stats (players, played count, games, total play time)
 - Leaderboard with W, L, GP, Win%, Best Streak — collapsible at the bottom

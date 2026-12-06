@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStore } from '../state.jsx';
-import { formatDuration } from '../util.js';
+import { formatDuration, hasScore } from '../util.js';
 
 export default function GameHistoryCard() {
   const { state } = useStore();
@@ -25,8 +25,14 @@ export default function GameHistoryCard() {
                     <span className="duration">⏱ {formatDuration(h.durationMs)}</span>
                   )}
                 </div>
-                <div><span className="winner">✓ {h.winners.join(' & ')}</span></div>
-                <div><span className="loser">✗ {h.losers.join(' & ')}</span></div>
+                <div className="result-row">
+                  <span className="winner">✓ {h.winners.join(' & ')}</span>
+                  {hasScore(h) && <span className="score winner">{h.winnerScore}</span>}
+                </div>
+                <div className="result-row">
+                  <span className="loser">✗ {h.losers.join(' & ')}</span>
+                  {hasScore(h) && <span className="score loser">{h.loserScore}</span>}
+                </div>
               </div>
             );
           })}

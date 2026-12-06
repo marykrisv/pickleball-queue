@@ -14,6 +14,7 @@ import {
   recordPairings,
   pickRoundRobinFour,
   roundRobinHold,
+  MAX_SCORE,
 } from './util.js';
 
 // ============================================================
@@ -663,6 +664,16 @@ function reducer(state, action) {
       const winners = team === 'A' ? court.teamA : court.teamB;
       const losers = team === 'A' ? court.teamB : court.teamA;
 
+      // The score is optional. Keep it only if it's a valid pair of whole
+      // numbers that agrees with who won; otherwise record the win without one.
+      const isScore = (n) => Number.isInteger(n) && n >= 0 && n <= MAX_SCORE;
+      let winnerScore = team === 'A' ? action.scoreA : action.scoreB;
+      let loserScore = team === 'A' ? action.scoreB : action.scoreA;
+      if (!isScore(winnerScore) || !isScore(loserScore) || winnerScore <= loserScore) {
+        winnerScore = null;
+        loserScore = null;
+      }
+
       let next = { ...state, undoStack: snapshotState(state, `Court ${court.id} win`) };
 
       // Update player stats and record last partner
@@ -708,6 +719,8 @@ function reducer(state, action) {
           court: court.id,
           winners: winners.map(nameOf),
           losers: losers.map(nameOf),
+          winnerScore,
+          loserScore,
           source: court.source,
           time: new Date(endTime),
           durationMs,

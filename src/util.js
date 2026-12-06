@@ -25,6 +25,29 @@ export function formatDuration(ms) {
 
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 
+// ---- Game scores ----
+
+export const MAX_SCORE = 99;
+
+// Parses a typed score. Returns a whole number 0..MAX_SCORE, or null if the
+// text is blank or isn't a valid score.
+export function parseScore(text) {
+  const raw = String(text ?? '').trim();
+  if (!/^\d{1,2}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= MAX_SCORE ? n : null;
+}
+
+// True when a history entry has a recorded score.
+export function hasScore(game) {
+  return game != null && game.winnerScore != null && game.loserScore != null;
+}
+
+// "11–7" for a history entry, or '' when no score was recorded.
+export function formatScore(game, separator = '–') {
+  return hasScore(game) ? `${game.winnerScore}${separator}${game.loserScore}` : '';
+}
+
 export const MIN_COURTS = 1;
 export const MAX_COURTS = 6;
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useStore, loadArchivedSessions, saveArchivedSessions } from '../state.jsx';
 import { computeLeaderboard, exportCsv, exportMarkdown, exportJson, exportPdf, archivedAsSession } from '../exports.js';
-import { formatDuration } from '../util.js';
+import { formatDuration, hasScore } from '../util.js';
 
 export default function PastSessionsModal({ onClose }) {
   const { dispatch } = useStore();
@@ -139,8 +139,14 @@ function ArchivedDetails({ session }) {
                     <span className="duration">⏱ {formatDuration(h.durationMs)}</span>
                   )}
                 </div>
-                <div><span className="winner">✓ {h.winners.join(' & ')}</span></div>
-                <div><span className="loser">✗ {h.losers.join(' & ')}</span></div>
+                <div className="result-row">
+                  <span className="winner">✓ {h.winners.join(' & ')}</span>
+                  {hasScore(h) && <span className="score winner">{h.winnerScore}</span>}
+                </div>
+                <div className="result-row">
+                  <span className="loser">✗ {h.losers.join(' & ')}</span>
+                  {hasScore(h) && <span className="score loser">{h.loserScore}</span>}
+                </div>
               </div>
             );
           })

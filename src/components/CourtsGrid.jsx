@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
-import { formatDuration, getQueueMode, roundRobinHold } from '../util.js';
+import { formatDuration, getQueueMode, roundRobinHold, parseScore, MAX_SCORE } from '../util.js';
 
 const SOURCE_LABELS = {
   initial: 'Initial Round',
@@ -36,6 +36,9 @@ function CourtCard({ idx }) {
   const court = state.courts[idx];
   const [, tick] = useState(0);
   const [editing, setEditing] = useState(false);
+  // Scores being typed for the game on this court. Tagged with the game's
+  // startTime so a new game on the same court starts with empty boxes.
+  const [typed, setTyped] = useState({ game: null, a: '', b: '' });
   const [editTeamA, setEditTeamA] = useState([]);
   const [editTeamB, setEditTeamB] = useState([]);
 
@@ -79,6 +82,40 @@ function CourtCard({ idx }) {
   }
 
   const elapsed = court.startTime ? Date.now() - court.startTime : 0;
+
+  const scoreA = typed.game === court.startTime ? typed.a : '';
+  const scoreB = typed.game === court.startTime ? typed.b : '';
+  const setScore = (team, value) =>
+    setTyped({ game: court.startTime, a: scoreA, b: scoreB, [team]: value });
+
+  // The higher score wins. Nothing is saved until both scores are valid.
+  const blankA = scoreA.trim() === '';
+  const blankB = scoreB.trim() === '';
+  const a = parseScore(scoreA);
+  const b = parseScore(scoreB);
+  let winner = null;
+  let hint = '';
+  let problem = false;
+  if (blankA && blankB) {
+    hint = 'Enter both scores to finish the game.';
+  } else if (blankA || blankB) {
+    hint = "Enter the other team's score too.";
+  } else if (a == null || b == null) {
+    hint = `Scores must be whole numbers from 0 to ${MAX_SCORE}.`;
+    problem = true;
+  } else if (a === b) {
+    hint = "Scores can't be tied — one team has to win.";
+    problem = true;
+  } else {
+    winner = a > b ? 'A' : 'B';
+    hint = `Team ${winner} wins ${Math.max(a, b)}–${Math.min(a, b)}.`;
+  }
+
+  function saveScore(e) {
+    e.preventDefault();
+    if (!winner) return;
+    dispatch({ type: 'RECORD_WIN', courtIdx: idx, team: winner, scoreA: a, scoreB: b });
+  }
 
   // Players currently on ALL courts (to exclude from available options)
   const playersOnCourts = new Set(
@@ -185,8 +222,33 @@ function CourtCard({ idx }) {
     );
   }
 
+  const teamBox = (team, ids, value) => (
+    <div className={`team${winner === team ? ' team-won' : ''}`}>
+      <div className="team-label">Team {team}</div>
+      <div className="team-players">
+        {ids.map((pid, i) => (
+          <React.Fragment key={pid}>
+            {i > 0 && <br />}
+            <PlayerOnCourt id={pid} />
+          </React.Fragment>
+        ))}
+      </div>
+      <input
+        className="score-input"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={MAX_SCORE}
+        placeholder="Score"
+        aria-label={`Court ${court.id} Team ${team} score`}
+        value={value}
+        onChange={(e) => setScore(team === 'A' ? 'a' : 'b', e.target.value)}
+      />
+    </div>
+  );
+
   return (
-    <div className="court">
+    <form className="court" onSubmit={saveScore}>
       <div className="court-header">
         <div className="court-name">Court {court.id}</div>
         {court.source && (
@@ -194,7 +256,7 @@ function CourtCard({ idx }) {
             {SOURCE_LABELS[court.source] || court.source}
           </span>
         )}
-        <button className="btn btn-ghost court-edit-btn" onClick={startEditing} title="Edit players">
+        <button type="button" className="btn btn-ghost court-edit-btn" onClick={startEditing} title="Edit players">
           Edit
         </button>
       </div>
@@ -202,39 +264,17 @@ function CourtCard({ idx }) {
         <span className="court-timer">⏱ {formatDuration(elapsed)}</span>
       </div>
       <div className="teams">
-        <div className="team">
-          <div className="team-label">Team A</div>
-          <div className="team-players">
-            {court.teamA.map((pid, i) => (
-              <React.Fragment key={pid}>
-                {i > 0 && <br />}
-                <PlayerOnCourt id={pid} />
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+        {teamBox('A', court.teamA, scoreA)}
         <div className="team-divider">VS</div>
-        <div className="team">
-          <div className="team-label">Team B</div>
-          <div className="team-players">
-            {court.teamB.map((pid, i) => (
-              <React.Fragment key={pid}>
-                {i > 0 && <br />}
-                <PlayerOnCourt id={pid} />
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+        {teamBox('B', court.teamB, scoreB)}
       </div>
-      <div className="court-actions">
-        <button className="btn-success" onClick={() => dispatch({ type: 'RECORD_WIN', courtIdx: idx, team: 'A' })}>
-          Team A Wins
-        </button>
-        <button className="btn-success" onClick={() => dispatch({ type: 'RECORD_WIN', courtIdx: idx, team: 'B' })}>
-          Team B Wins
+      <div className={`score-hint${problem ? ' problem' : ''}`}>{hint}</div>
+      <div className="court-actions single">
+        <button type="submit" className="btn-success" disabled={!winner}>
+          Save Score
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
