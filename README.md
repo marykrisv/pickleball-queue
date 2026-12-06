@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:1420.
 
 ## Build for production
 
@@ -18,6 +18,12 @@ npm run build
 ```
 
 The static site goes to `dist/` — you can host it anywhere or open `dist/index.html` directly in a browser.
+
+## Deploy to GitHub Pages
+
+Every push to `master` builds and publishes the site via `.github/workflows/deploy.yml`.
+
+One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **Source** to **GitHub Actions**. The site is then served at https://marykrisv.github.io/pickleball-queue/.
 
 ## Features
 
@@ -35,7 +41,7 @@ The static site goes to `dist/` — you can host it anywhere or open `dist/index
 
 ## Tech
 
-- React 18
+- React 19
 - Vite
 - Vanilla CSS (no UI library)
 - React Context + useReducer for state
