@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
-import { formatDuration, isSingleLineMode } from '../util.js';
+import { formatDuration, getQueueMode, roundRobinHold } from '../util.js';
 
 const SOURCE_LABELS = {
   initial: 'Initial Round',
@@ -8,13 +8,15 @@ const SOURCE_LABELS = {
   losers: 'Losers Bracket',
   waiting: 'Waiting Line',
   continued: 'King of the Court',
+  'round-robin': 'Round Robin',
 };
 
 function PlayerOnCourt({ id }) {
   const { state } = useStore();
   const p = state.players.find((pl) => pl.id === id);
   if (!p) return <>?</>;
-  const single = isSingleLineMode(state.players, state.numCourts);
+  // Streaks only matter under king-of-the-court rules.
+  const single = getQueueMode(state) === 'single';
   if (single && p.consecutiveWins >= 1) {
     const flames = p.consecutiveWins >= 2 ? '🔥🔥' : '🔥';
     const tip = p.consecutiveWins >= 2 ? 'On a 2-game streak — out next' : 'Won last game';
@@ -47,9 +49,11 @@ function CourtCard({ idx }) {
     const w = state.winnersQueue.length;
     const l = state.losersQueue.length;
     const wait = state.waiting.length;
-    const single = isSingleLineMode(state.players, state.numCourts);
+    const single = getQueueMode(state) !== 'brackets';
     let msg;
-    if (single) {
+    if (roundRobinHold(state)) {
+      msg = 'Waiting for another court to finish so players can mix';
+    } else if (single) {
       if (wait === 0) msg = 'All players are on courts';
       else if (wait < 4) msg = `Waiting for ${4 - wait} more — currently ${wait} in line`;
       else msg = 'Loading next game...';

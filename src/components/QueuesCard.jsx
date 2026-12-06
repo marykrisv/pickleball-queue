@@ -1,14 +1,22 @@
 import React from 'react';
 import { useStore, getNextBracket } from '../state.jsx';
-import { isSingleLineMode } from '../util.js';
+import { getQueueMode, pickRoundRobinFour, roundRobinHold } from '../util.js';
 
-function QueueList({ ids, players }) {
+const MODE_PILLS = { roundRobin: 'Round robin', single: 'Single line', brackets: 'W/L brackets' };
+
+function QueueList({ ids, players, nextIds = [] }) {
   if (ids.length === 0) return <div className="queue-list-empty">—</div>;
   return (
     <ul className="queue-list">
       {ids.map((pid, i) => {
         const p = players.find((pl) => pl.id === pid);
-        return <li key={pid + '-' + i}>{i + 1}. {p ? p.name : '?'}</li>;
+        const isNext = nextIds.includes(pid);
+        return (
+          <li key={pid + '-' + i} className={isNext ? 'queue-up-next' : undefined}>
+            {i + 1}. {p ? p.name : '?'}
+            {isNext && <span className="queue-up-next-tag">next</span>}
+          </li>
+        );
       })}
     </ul>
   );
@@ -16,7 +24,15 @@ function QueueList({ ids, players }) {
 
 export default function QueuesCard() {
   const { state, dispatch } = useStore();
-  const single = isSingleLineMode(state.players, state.numCourts);
+  const mode = getQueueMode(state);
+  const single = mode !== 'brackets';
+
+  // Round robin can reach slightly past the first four to avoid repeat
+  // matchups, so mark exactly who is going on next.
+  const roundRobinNext =
+    mode === 'roundRobin' && state.started && !roundRobinHold(state)
+      ? pickRoundRobinFour(state.waiting, state.pairings) || []
+      : [];
 
   // In bracket mode, always show which bracket is up next so the user can see
   // the winners <-> losers alternation regardless of whether initial waiting is also filling.
@@ -29,7 +45,7 @@ export default function QueuesCard() {
   return (
     <div className="card">
       <h2>
-        Queues <span className="pill">{single ? 'Single line' : 'W/L brackets'}</span>
+        Queues <span className="pill">{MODE_PILLS[mode]}</span>
       </h2>
       <div className={`queues-grid ${single ? 'single' : ''}`}>
         {!single && (
@@ -52,7 +68,7 @@ export default function QueuesCard() {
         )}
         <div className="queue-card initial">
           <h3>{single ? 'Waiting Line' : 'Waiting'} <span className="count">{state.waiting.length}</span></h3>
-          <QueueList ids={state.waiting} players={state.players} />
+          <QueueList ids={state.waiting} players={state.players} nextIds={roundRobinNext} />
         </div>
       </div>
 

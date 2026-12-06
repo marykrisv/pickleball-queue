@@ -1,10 +1,18 @@
 import React from 'react';
 import { useStore, getNextBracket } from '../state.jsx';
-import { isSingleLineMode } from '../util.js';
+import { getQueueMode, roundRobinHold } from '../util.js';
+
+const MODE_BADGES = {
+  roundRobin: { className: 'round-robin', label: 'Round Robin Mode' },
+  single: { className: 'single', label: 'Single Line Mode' },
+  brackets: { className: 'brackets', label: 'W/L Brackets Mode' },
+};
 
 function getNext(state) {
-  const single = isSingleLineMode(state.players, state.numCourts);
-  if (single) {
+  if (roundRobinHold(state)) {
+    return { name: 'Mixing with the next court', detail: 'The four in line just played together — waiting for another court to finish' };
+  }
+  if (getQueueMode(state) !== 'brackets') {
     if (state.waiting.length >= 4) return { name: 'Waiting line', detail: `${state.waiting.length} in line` };
     if (state.waiting.length === 0) return { name: 'No one queued', detail: '' };
     return { name: 'Waiting for more...', detail: `${state.waiting.length} in line — need 4` };
@@ -23,13 +31,14 @@ function getNext(state) {
 
 export default function NextUpBar() {
   const { state, dispatch } = useStore();
-  const single = isSingleLineMode(state.players, state.numCourts);
+  const mode = getQueueMode(state);
+  const label = mode === 'brackets' ? 'Next bracket up' : 'Next up';
 
   if (!state.started) {
     return (
       <div className="next-up">
         <div>
-          <div className="next-up-label">Next bracket up</div>
+          <div className="next-up-label">{label}</div>
           <div className="next-up-value">Add players to get started</div>
         </div>
         <button
@@ -54,18 +63,19 @@ export default function NextUpBar() {
     next.name.startsWith('Losers')
   );
   let detail = willAuto ? next.detail + ' — auto-fills as soon as 4 are ready' : next.detail;
-  if (single) detail += (detail ? ' • ' : '') + 'Winners stay & split, out after 2-game streak';
+  if (mode === 'single') detail += (detail ? ' • ' : '') + 'Winners stay & split, out after 2-game streak';
+  if (mode === 'roundRobin' && !roundRobinHold(state)) {
+    detail += (detail ? ' • ' : '') + 'All four rotate off after each game, partners mix';
+  }
 
   return (
     <div className="next-up">
       <div>
-        <div className="next-up-label">Next bracket up</div>
+        <div className="next-up-label">{label}</div>
         <div className="next-up-value">{next.name}</div>
       </div>
       <div className="next-up-detail">{detail}</div>
-      <span className={`mode-badge ${single ? 'single' : 'brackets'}`}>
-        {single ? 'Single Line Mode' : 'W/L Brackets Mode'}
-      </span>
+      <span className={`mode-badge ${MODE_BADGES[mode].className}`}>{MODE_BADGES[mode].label}</span>
       <button
         className="btn-ghost undo-btn"
         onClick={() => dispatch({ type: 'UNDO' })}

@@ -170,6 +170,12 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .controls .row { display: flex; gap: 8px; align-items: center; }
 .controls label { font-size: 0.85rem; color: #52525b; flex: 1; }
 .controls input[type="number"] { width: 64px; }
+.controls select {
+  padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px;
+  font-size: 0.85rem; font-family: inherit; background: white; color: #18181b; cursor: pointer;
+}
+.controls select:focus { outline: none; border-color: #22c55e; box-shadow: 0 0 0 3px #bbf7d040; }
+.setting-hint { font-size: 0.75rem; color: #71717a; line-height: 1.4; }
 
 .courts-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 12px;
@@ -206,6 +212,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .court-source-tag.initial { background: #dbeafe; color: #1e40af; }
 .court-source-tag.waiting { background: #f1f5f9; color: #64748b; }
 .court-source-tag.continued { background: #dcfce7; color: #15803d; }
+.court-source-tag.round-robin { background: #ede9fe; color: #5b21b6; }
 .streak { display: inline-block; margin-left: 3px; font-size: 0.85em; }
 
 .teams {
@@ -285,6 +292,12 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .queue-list { list-style: none; font-size: 0.85rem; color: #3f3f46; }
 .queue-list li { padding: 3px 0; border-bottom: 1px solid #f1f5f9; }
 .queue-list li:last-child { border-bottom: none; }
+.queue-list li.queue-up-next { font-weight: 600; color: #18181b; }
+.queue-up-next-tag {
+  margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 0.65rem;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  background: #22c55e; color: white;
+}
 .queue-list-empty { color: #cbd5e1; font-size: 0.85rem; }
 
 .next-up {
@@ -300,6 +313,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 .mode-badge.brackets { background: #fef3c7; color: #92400e; }
 .mode-badge.single { background: #dbeafe; color: #1e40af; }
+.mode-badge.round-robin { background: #ede9fe; color: #5b21b6; }
 .next-up-label {
   font-size: 0.7rem; text-transform: uppercase; color: #94a3b8;
   letter-spacing: 0.06em; font-weight: 600;

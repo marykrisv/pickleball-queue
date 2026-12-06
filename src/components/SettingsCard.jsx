@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
-import { MIN_COURTS, MAX_COURTS } from '../util.js';
+import { MIN_COURTS, MAX_COURTS, QUEUE_TYPE_AUTO, QUEUE_TYPE_ROUND_ROBIN } from '../util.js';
+
+const QUEUE_TYPE_HINTS = {
+  [QUEUE_TYPE_AUTO]:
+    'Winners play winners and losers play losers. With fewer players it becomes king of the court: winners stay and split, out after 2 wins in a row.',
+  [QUEUE_TYPE_ROUND_ROBIN]:
+    'Everyone comes off after each game and rejoins the back of the line. Partners and opponents are mixed so you play with different people.',
+};
 
 export default function SettingsCard() {
   const { state, dispatch } = useStore();
@@ -20,6 +27,8 @@ export default function SettingsCard() {
       dispatch({ type: 'SET_NUM_COURTS', value: n });
     }
   };
+
+  const queueType = state.queueType || QUEUE_TYPE_AUTO;
 
   const onStart = () => dispatch({ type: 'START_GAMES' });
   const onReset = () => {
@@ -43,6 +52,18 @@ export default function SettingsCard() {
             onBlur={() => setCourtsDraft(String(state.numCourts))}
           />
         </div>
+        <div className="row">
+          <label htmlFor="queueType">Queue type</label>
+          <select
+            id="queueType"
+            value={queueType}
+            onChange={(e) => dispatch({ type: 'SET_QUEUE_TYPE', value: e.target.value })}
+          >
+            <option value={QUEUE_TYPE_AUTO}>Winners / losers</option>
+            <option value={QUEUE_TYPE_ROUND_ROBIN}>Round robin</option>
+          </select>
+        </div>
+        <p className="setting-hint">{QUEUE_TYPE_HINTS[queueType]}</p>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button

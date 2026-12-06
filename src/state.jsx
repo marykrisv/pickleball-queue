@@ -1,5 +1,19 @@
 import React, { createContext, useContext, useEffect, useReducer, useRef } from 'react';
-import { uid, shuffle, todayISO, isSingleLineMode, MIN_COURTS, MAX_COURTS } from './util.js';
+import {
+  uid,
+  shuffle,
+  todayISO,
+  MIN_COURTS,
+  MAX_COURTS,
+  QUEUE_TYPE_AUTO,
+  QUEUE_TYPE_ROUND_ROBIN,
+  getQueueMode,
+  usesSingleLine,
+  pairStats,
+  recordPairings,
+  pickRoundRobinFour,
+  roundRobinHold,
+} from './util.js';
 
 // ============================================================
 // State shape
@@ -14,6 +28,9 @@ function initialState() {
     losersQueue: [],
     courts: [],           // {id, teamA, teamB, source, startTime}
     numCourts: 2,
+    queueType: QUEUE_TYPE_AUTO, // 'auto' (brackets / king of the court) or 'roundRobin'
+    pairings: {},         // "idA|idB" -> {partner, opponent} counts, used to mix round robin games
+    lastGameOf: {},       // playerId -> number of the last game they finished this round
     history: [],          // {court, winners:[names], losers:[names], source, time, durationMs}
     started: false,
     nextBracket: 'winners', // alternates 'winners' -> 'losers' -> 'winners' as bracket courts fill
@@ -109,7 +126,7 @@ export function getNextBracket(winnersLen, losersLen, nextBracket = 'winners') {
 // Move them into the bracket queue that's next up to play.
 function distributeWaitingToBrackets(state) {
   if (!state.started) return state;
-  if (isSingleLineMode(state.players, state.numCourts)) return state;
+  if (usesSingleLine(state)) return state;
   if (state.waiting.length === 0 || state.waiting.length >= 4) return state;
 
   const target = getNextBracket(state.winnersQueue.length, state.losersQueue.length, state.nextBracket);
@@ -178,17 +195,49 @@ function splitFromPartners(picked, players) {
   return best[Math.floor(Math.random() * best.length)].arr;
 }
 
+// Round robin: of the three ways to split four players into two teams, use the
+// one whose partners have teamed up least; among equals, the one whose
+// opponents have faced each other least. Returns [a0,a1,b0,b1].
+function splitForRoundRobin(picked, pairings) {
+  const [a, b, c, d] = picked;
+  const arrangements = [
+    [a, b, c, d],
+    [a, c, b, d],
+    [a, d, b, c],
+  ];
+  const partnered = (x, y) => pairStats(pairings, x, y).partner;
+  const opposed = (x, y) => pairStats(pairings, x, y).opponent;
+  const scored = arrangements.map((arr) => ({
+    arr,
+    partners: partnered(arr[0], arr[1]) + partnered(arr[2], arr[3]),
+    opponents:
+      opposed(arr[0], arr[2]) + opposed(arr[0], arr[3]) + opposed(arr[1], arr[2]) + opposed(arr[1], arr[3]),
+  }));
+  const minPartners = Math.min(...scored.map((s) => s.partners));
+  const fewestPartners = scored.filter((s) => s.partners === minPartners);
+  const minOpponents = Math.min(...fewestPartners.map((s) => s.opponents));
+  const best = fewestPartners.filter((s) => s.opponents === minOpponents);
+  return best[Math.floor(Math.random() * best.length)].arr;
+}
+
 // Try to fill one court. Returns { court, ...sideEffects } or null if no fill possible.
 function tryFillCourt(state, court) {
   if (court.teamA) return null;
-  const single = isSingleLineMode(state.players, state.numCourts);
+  const mode = getQueueMode(state);
+  const single = mode === 'single';
   let source, picked;
   let waiting = state.waiting;
   let winnersQueue = state.winnersQueue;
   let losersQueue = state.losersQueue;
   let nextBracket = state.nextBracket || 'winners';
 
-  if (single) {
+  if (mode === 'roundRobin') {
+    if (roundRobinHold(state)) return null;
+    picked = pickRoundRobinFour(waiting, state.pairings);
+    if (!picked) return null;
+    source = 'round-robin';
+    waiting = waiting.filter((id) => !picked.includes(id));
+  } else if (single) {
     if (waiting.length < 4) return null;
     source = 'waiting';
     picked = waiting.slice(0, 4);
@@ -223,7 +272,10 @@ function tryFillCourt(state, court) {
     }
   }
 
-  const ordered = splitFromPartners(shuffle(picked), state.players);
+  const ordered =
+    mode === 'roundRobin'
+      ? splitForRoundRobin(picked, state.pairings)
+      : splitFromPartners(shuffle(picked), state.players);
   const newCourt = {
     ...court,
     teamA: [ordered[0], ordered[1]],
@@ -274,10 +326,11 @@ function autoFillCourts(state) {
   return { ...state, courts, waiting, winnersQueue, losersQueue, nextBracket };
 }
 
-// If we drop below the bracket-mode threshold, fold W/L queues back into waiting.
+// If we're no longer in bracket mode (too few players, or the queue type was
+// switched to round robin), fold W/L queues back into waiting.
 function ensureModeConsistency(state) {
   if (
-    isSingleLineMode(state.players, state.numCourts) &&
+    usesSingleLine(state) &&
     (state.winnersQueue.length || state.losersQueue.length)
   ) {
     return {
@@ -461,8 +514,25 @@ function reducer(state, action) {
       const fresh = initialState();
       return {
         ...fresh,
+        queueType: state.queueType,
         undoStack: snapshotState(state, 'clear all'),
       };
+    }
+
+    case 'SET_QUEUE_TYPE': {
+      const queueType =
+        action.value === QUEUE_TYPE_ROUND_ROBIN ? QUEUE_TYPE_ROUND_ROBIN : QUEUE_TYPE_AUTO;
+      if (queueType === (state.queueType || QUEUE_TYPE_AUTO)) return state;
+      let next = {
+        ...state,
+        undoStack: snapshotState(state, 'change queue type'),
+        queueType,
+        // Win streaks only mean something under king-of-the-court rules; start
+        // them fresh so a streak earned under other rules can't rotate anyone out.
+        players: state.players.map((p) => ({ ...p, consecutiveWins: 0 })),
+      };
+      next = ensureModeConsistency(next);
+      return autoFillCourts(next);
     }
 
     case 'SET_NUM_COURTS': {
@@ -529,6 +599,8 @@ function reducer(state, action) {
           startTime: null,
         })),
         history: [],
+        pairings: {},
+        lastGameOf: {},
         started: false,
         players: state.players.map((p) => ({
           ...p,
@@ -601,9 +673,23 @@ function reducer(state, action) {
         ...next.history,
       ];
 
-      const single = isSingleLineMode(next.players, next.numCourts);
+      next.pairings = recordPairings(next.pairings, court.teamA, court.teamB);
+      const gameNumber = next.history.length;
+      next.lastGameOf = { ...(next.lastGameOf || {}) };
+      for (const pid of [...winners, ...losers]) next.lastGameOf[pid] = gameNumber;
 
-      if (single) {
+      const mode = getQueueMode(next);
+
+      if (mode === 'roundRobin') {
+        // Round robin: all four come off and rejoin the back of the line
+        // (losers ahead of winners); autoFill picks the next four.
+        next.waiting = [...next.waiting, ...losers, ...winners];
+        next.courts = next.courts.map((c, i) =>
+          i === courtIdx
+            ? { ...c, teamA: null, teamB: null, source: null, startTime: null }
+            : c
+        );
+      } else if (mode === 'single') {
         // King-of-court continuation:
         // - Losers go to back of queue.
         // - Winners stay (split) unless they've already won 2+ in a row.
@@ -741,7 +827,7 @@ function reducer(state, action) {
 
     case 'NEW_SESSION': {
       const fresh = initialState();
-      return { ...fresh, undoStack: snapshotState(state, 'new session') };
+      return { ...fresh, queueType: state.queueType, undoStack: snapshotState(state, 'new session') };
     }
 
     case 'END_SESSION_LOCAL': {
@@ -749,6 +835,7 @@ function reducer(state, action) {
       const fresh = initialState();
       return {
         ...fresh,
+        queueType: state.queueType,
         undoStack: snapshotState(state, 'end session'),
         toast: { msg: action.msg || 'Session ended', ts: Date.now() },
       };
