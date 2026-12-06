@@ -1,13 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
-import { MIN_COURTS, MAX_COURTS, QUEUE_TYPE_AUTO, QUEUE_TYPE_ROUND_ROBIN } from '../util.js';
+import {
+  MIN_COURTS,
+  MAX_COURTS,
+  QUEUE_TYPE_WINNERS_STAY,
+  QUEUE_TYPE_BRACKETS,
+  QUEUE_TYPE_ROUND_ROBIN,
+  resolveQueueType,
+  tooFewForBrackets,
+} from '../util.js';
 
-const QUEUE_TYPE_HINTS = {
-  [QUEUE_TYPE_AUTO]:
-    'Winners play winners and losers play losers. With fewer players it becomes king of the court: winners stay and split, out after 2 wins in a row.',
-  [QUEUE_TYPE_ROUND_ROBIN]:
-    'Everyone comes off after each game and rejoins the back of the line. Partners and opponents are mixed so you play with different people.',
-};
+const QUEUE_TYPE_OPTIONS = [
+  {
+    value: QUEUE_TYPE_WINNERS_STAY,
+    label: 'Winners stay & split',
+    hint: 'One line. Winners stay on and split up to face the next two in line; they come off after 2 wins in a row.',
+  },
+  {
+    value: QUEUE_TYPE_BRACKETS,
+    label: 'Winners / losers brackets',
+    hint: 'Winners queue up to play other winners and losers play other losers, with the two brackets taking turns.',
+  },
+  {
+    value: QUEUE_TYPE_ROUND_ROBIN,
+    label: 'Round robin',
+    hint: 'Everyone comes off after each game and rejoins the back of the line. Partners and opponents are mixed so you play with different people.',
+  },
+];
 
 export default function SettingsCard() {
   const { state, dispatch } = useStore();
@@ -28,7 +47,13 @@ export default function SettingsCard() {
     }
   };
 
-  const queueType = state.queueType || QUEUE_TYPE_AUTO;
+  const queueType = resolveQueueType(state);
+  const queueOption = QUEUE_TYPE_OPTIONS.find((o) => o.value === queueType);
+  const bracketsNeed = 4 * state.numCourts + 4;
+  const bracketsShort =
+    queueType === QUEUE_TYPE_BRACKETS &&
+    state.players.length > 0 &&
+    tooFewForBrackets(state.players, state.numCourts);
 
   const onStart = () => dispatch({ type: 'START_GAMES' });
   const onReset = () => {
@@ -59,11 +84,19 @@ export default function SettingsCard() {
             value={queueType}
             onChange={(e) => dispatch({ type: 'SET_QUEUE_TYPE', value: e.target.value })}
           >
-            <option value={QUEUE_TYPE_AUTO}>Winners / losers</option>
-            <option value={QUEUE_TYPE_ROUND_ROBIN}>Round robin</option>
+            {QUEUE_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
           </select>
         </div>
-        <p className="setting-hint">{QUEUE_TYPE_HINTS[queueType]}</p>
+        <p className="setting-hint">{queueOption.hint}</p>
+        {bracketsShort && (
+          <p className="setting-hint setting-warning">
+            Brackets work best with {bracketsNeed}+ players on {state.numCourts}{' '}
+            {state.numCourts === 1 ? 'court' : 'courts'}. With {state.players.length}, courts can sit
+            empty while a bracket waits for four players.
+          </p>
+        )}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button

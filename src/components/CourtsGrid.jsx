@@ -7,15 +7,16 @@ const SOURCE_LABELS = {
   winners: 'Winners Bracket',
   losers: 'Losers Bracket',
   waiting: 'Waiting Line',
-  continued: 'King of the Court',
+  continued: 'Winners Stay',
   'round-robin': 'Round Robin',
+  mixed: 'Mixed Brackets',
 };
 
 function PlayerOnCourt({ id }) {
   const { state } = useStore();
   const p = state.players.find((pl) => pl.id === id);
   if (!p) return <>?</>;
-  // Streaks only matter under king-of-the-court rules.
+  // Streaks only matter under winners-stay rules.
   const single = getQueueMode(state) === 'single';
   if (single && p.consecutiveWins >= 1) {
     const flames = p.consecutiveWins >= 2 ? '🔥🔥' : '🔥';

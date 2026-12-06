@@ -4,7 +4,7 @@ import { getQueueMode, roundRobinHold } from '../util.js';
 
 const MODE_BADGES = {
   roundRobin: { className: 'round-robin', label: 'Round Robin Mode' },
-  single: { className: 'single', label: 'Single Line Mode' },
+  single: { className: 'single', label: 'Winners Stay Mode' },
   brackets: { className: 'brackets', label: 'W/L Brackets Mode' },
 };
 

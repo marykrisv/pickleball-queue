@@ -28,25 +28,39 @@ export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const MIN_COURTS = 1;
 export const MAX_COURTS = 6;
 
-// Threshold for single-line vs bracket mode. Below this, brackets cause idle courts.
-export function isSingleLineMode(players, numCourts) {
+// Below this many players, winners/losers brackets leave courts idle between
+// games (a bracket needs four people before it can play).
+export function tooFewForBrackets(players, numCourts) {
   return players.length < 4 * numCourts + 4;
 }
 
 // Queue type chosen in Settings.
-//  - 'auto': winners/losers brackets, or king of the court when there are too
-//    few players for brackets (decided by isSingleLineMode).
+//  - 'winnersStay': one line; winners stay on and split, out after 2 wins in a row.
+//  - 'brackets': winners play winners, losers play losers.
 //  - 'roundRobin': everyone rotates off after each game and partners mix.
-export const QUEUE_TYPE_AUTO = 'auto';
+export const QUEUE_TYPE_WINNERS_STAY = 'winnersStay';
+export const QUEUE_TYPE_BRACKETS = 'brackets';
 export const QUEUE_TYPE_ROUND_ROBIN = 'roundRobin';
+export const QUEUE_TYPES = [QUEUE_TYPE_WINNERS_STAY, QUEUE_TYPE_BRACKETS, QUEUE_TYPE_ROUND_ROBIN];
 
-// The rules actually in force right now: 'roundRobin' | 'single' | 'brackets'.
-export function getQueueMode(state) {
-  if (state.queueType === QUEUE_TYPE_ROUND_ROBIN) return 'roundRobin';
-  return isSingleLineMode(state.players, state.numCourts) ? 'single' : 'brackets';
+// Returns the session's queue type as one of QUEUE_TYPES. Sessions saved before
+// the type was a setting (when it was picked automatically from the number of
+// players) resolve to whichever rules they were already playing under.
+export function resolveQueueType(state) {
+  if (QUEUE_TYPES.includes(state.queueType)) return state.queueType;
+  return tooFewForBrackets(state.players || [], state.numCourts)
+    ? QUEUE_TYPE_WINNERS_STAY
+    : QUEUE_TYPE_BRACKETS;
 }
 
-// True when everyone waits in one line (king of the court and round robin).
+// The rules in force: 'single' (winners stay) | 'brackets' | 'roundRobin'.
+export function getQueueMode(state) {
+  const type = resolveQueueType(state);
+  if (type === QUEUE_TYPE_ROUND_ROBIN) return 'roundRobin';
+  return type === QUEUE_TYPE_BRACKETS ? 'brackets' : 'single';
+}
+
+// True when everyone waits in one line (winners stay and round robin).
 export function usesSingleLine(state) {
   return getQueueMode(state) !== 'brackets';
 }

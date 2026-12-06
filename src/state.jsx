@@ -5,8 +5,9 @@ import {
   todayISO,
   MIN_COURTS,
   MAX_COURTS,
-  QUEUE_TYPE_AUTO,
-  QUEUE_TYPE_ROUND_ROBIN,
+  QUEUE_TYPE_WINNERS_STAY,
+  QUEUE_TYPES,
+  resolveQueueType,
   getQueueMode,
   usesSingleLine,
   pairStats,
@@ -28,7 +29,7 @@ function initialState() {
     losersQueue: [],
     courts: [],           // {id, teamA, teamB, source, startTime}
     numCourts: 2,
-    queueType: QUEUE_TYPE_AUTO, // 'auto' (brackets / king of the court) or 'roundRobin'
+    queueType: QUEUE_TYPE_WINNERS_STAY, // 'winnersStay' | 'brackets' | 'roundRobin'
     pairings: {},         // "idA|idB" -> {partner, opponent} counts, used to mix round robin games
     lastGameOf: {},       // playerId -> number of the last game they finished this round
     history: [],          // {court, winners:[names], losers:[names], source, time, durationMs}
@@ -323,11 +324,47 @@ function autoFillCourts(state) {
       }
     }
   }
-  return { ...state, courts, waiting, winnersQueue, losersQueue, nextBracket };
+  return unstickBrackets({ ...state, courts, waiting, winnersQueue, losersQueue, nextBracket });
 }
 
-// If we're no longer in bracket mode (too few players, or the queue type was
-// switched to round robin), fold W/L queues back into waiting.
+// Brackets only. If no game is in progress and neither bracket can field four,
+// no result will ever arrive to change that (e.g. 4-7 players on one court end
+// up with 2 winners and 2 losers). Play one game with the brackets combined,
+// next-up bracket first, rather than leaving everyone stuck.
+function unstickBrackets(state) {
+  if (!state.started || getQueueMode(state) !== 'brackets') return state;
+  if (state.courts.some((c) => c.teamA)) return state;
+  const courtIdx = state.courts.findIndex((c) => !c.teamA);
+  if (courtIdx === -1) return state;
+  const losersFirst = state.nextBracket === 'losers';
+  const pool = losersFirst
+    ? [...state.losersQueue, ...state.winnersQueue, ...state.waiting]
+    : [...state.winnersQueue, ...state.losersQueue, ...state.waiting];
+  if (pool.length < 4) return state;
+  const picked = pool.slice(0, 4);
+  const ordered = splitFromPartners(shuffle(picked), state.players);
+  const without = (queue) => queue.filter((id) => !picked.includes(id));
+  return {
+    ...state,
+    waiting: without(state.waiting),
+    winnersQueue: without(state.winnersQueue),
+    losersQueue: without(state.losersQueue),
+    courts: state.courts.map((c, i) =>
+      i === courtIdx
+        ? {
+            ...c,
+            teamA: [ordered[0], ordered[1]],
+            teamB: [ordered[2], ordered[3]],
+            source: 'mixed',
+            startTime: Date.now(),
+          }
+        : c
+    ),
+  };
+}
+
+// If we're not in bracket mode (the queue type is winners stay or round robin),
+// fold W/L queues back into waiting.
 function ensureModeConsistency(state) {
   if (
     usesSingleLine(state) &&
@@ -360,6 +397,11 @@ function reclaimStrandedPlayers(state) {
   );
 }
 
+// Bring a saved session up to date with the current state shape.
+function prepareLoadedState(state) {
+  return reclaimStrandedPlayers({ ...state, queueType: resolveQueueType(state) });
+}
+
 // ============================================================
 // Reducer
 // ============================================================
@@ -368,7 +410,7 @@ function reducer(state, action) {
     case 'LOAD': {
       // Hydrate fresh state with whatever we restored from storage.
       const loaded = action.payload || {};
-      return reclaimStrandedPlayers({ ...state, ...loaded });
+      return prepareLoadedState({ ...state, ...loaded });
     }
 
     case 'TOAST':
@@ -514,21 +556,21 @@ function reducer(state, action) {
       const fresh = initialState();
       return {
         ...fresh,
-        queueType: state.queueType,
+        queueType: resolveQueueType(state),
         undoStack: snapshotState(state, 'clear all'),
       };
     }
 
     case 'SET_QUEUE_TYPE': {
-      const queueType =
-        action.value === QUEUE_TYPE_ROUND_ROBIN ? QUEUE_TYPE_ROUND_ROBIN : QUEUE_TYPE_AUTO;
-      if (queueType === (state.queueType || QUEUE_TYPE_AUTO)) return state;
+      const queueType = action.value;
+      if (!QUEUE_TYPES.includes(queueType)) return state;
+      if (queueType === resolveQueueType(state)) return state;
       let next = {
         ...state,
         undoStack: snapshotState(state, 'change queue type'),
         queueType,
-        // Win streaks only mean something under king-of-the-court rules; start
-        // them fresh so a streak earned under other rules can't rotate anyone out.
+        // Win streaks only mean something under winners-stay rules; start them
+        // fresh so a streak earned under other rules can't rotate anyone out.
         players: state.players.map((p) => ({ ...p, consecutiveWins: 0 })),
       };
       next = ensureModeConsistency(next);
@@ -827,7 +869,7 @@ function reducer(state, action) {
 
     case 'NEW_SESSION': {
       const fresh = initialState();
-      return { ...fresh, queueType: state.queueType, undoStack: snapshotState(state, 'new session') };
+      return { ...fresh, queueType: resolveQueueType(state), undoStack: snapshotState(state, 'new session') };
     }
 
     case 'END_SESSION_LOCAL': {
@@ -835,7 +877,7 @@ function reducer(state, action) {
       const fresh = initialState();
       return {
         ...fresh,
-        queueType: state.queueType,
+        queueType: resolveQueueType(state),
         undoStack: snapshotState(state, 'end session'),
         toast: { msg: action.msg || 'Session ended', ts: Date.now() },
       };
@@ -856,7 +898,7 @@ export function StoreProvider({ children }) {
     const fresh = initialState();
     const loaded = loadLiveState();
     if (loaded) {
-      return reclaimStrandedPlayers({
+      return prepareLoadedState({
         ...fresh,
         ...loaded,
         // The session-local fields don't persist across reloads.

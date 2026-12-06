@@ -2,7 +2,7 @@ import React from 'react';
 import { useStore, getNextBracket } from '../state.jsx';
 import { getQueueMode, pickRoundRobinFour, roundRobinHold } from '../util.js';
 
-const MODE_PILLS = { roundRobin: 'Round robin', single: 'Single line', brackets: 'W/L brackets' };
+const MODE_PILLS = { roundRobin: 'Round robin', single: 'Winners stay', brackets: 'W/L brackets' };
 
 function QueueList({ ids, players, nextIds = [] }) {
   if (ids.length === 0) return <div className="queue-list-empty">—</div>;

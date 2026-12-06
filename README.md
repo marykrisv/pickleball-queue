@@ -1,6 +1,6 @@
 # Pickleball Queue
 
-A doubles queueing system with winners/losers brackets, single-line king-of-the-court mode, round robin, live court timers, undo, session archiving, and exports.
+A doubles queueing system with winners/losers brackets, winners-stay-and-split and round robin queues, live court timers, undo, session archiving, and exports.
 
 ## Run locally
 
@@ -29,9 +29,10 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
 
 - Add players individually or in bulk
 - Configurable number of courts
-- Auto-detects W/L brackets vs single-line mode based on player/court ratio
-- King-of-the-court rules in single-line mode (winners stay & split, out after 2-game streak)
-- Round robin queue type (Settings → Queue type): all four rotate off after each game, and partners and opponents are mixed so people play with different players
+- Three queue types, picked under Settings → Queue type and switchable mid-session:
+  - **Winners stay & split** — one line; winners stay on and split, out after a 2-game streak
+  - **Winners / losers brackets** — winners play winners and losers play losers, alternating
+  - **Round robin** — all four rotate off after each game, and partners and opponents are mixed so people play with different players
 - Live per-court timers; durations captured into history
 - Undo (Cmd/Ctrl+Z) for every mutation
 - Session name + date with live stats (players, played count, games, total play time)

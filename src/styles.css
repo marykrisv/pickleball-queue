@@ -168,14 +168,16 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .controls { display: flex; flex-direction: column; gap: 8px; }
 .controls .row { display: flex; gap: 8px; align-items: center; }
-.controls label { font-size: 0.85rem; color: #52525b; flex: 1; }
+.controls label { font-size: 0.85rem; color: #52525b; flex: 1; white-space: nowrap; }
 .controls input[type="number"] { width: 64px; }
 .controls select {
   padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px;
   font-size: 0.85rem; font-family: inherit; background: white; color: #18181b; cursor: pointer;
+  min-width: 0; flex-shrink: 1;
 }
 .controls select:focus { outline: none; border-color: #22c55e; box-shadow: 0 0 0 3px #bbf7d040; }
 .setting-hint { font-size: 0.75rem; color: #71717a; line-height: 1.4; }
+.setting-warning { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 6px 8px; }
 
 .courts-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 12px;
@@ -213,6 +215,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .court-source-tag.waiting { background: #f1f5f9; color: #64748b; }
 .court-source-tag.continued { background: #dcfce7; color: #15803d; }
 .court-source-tag.round-robin { background: #ede9fe; color: #5b21b6; }
+.court-source-tag.mixed { background: #f1f5f9; color: #475569; }
 .streak { display: inline-block; margin-left: 3px; font-size: 0.85em; }
 
 .teams {
