@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useReducer, useRef } from 'react';
-import { uid, shuffle, todayISO, isSingleLineMode } from './util.js';
+import { uid, shuffle, todayISO, isSingleLineMode, MIN_COURTS, MAX_COURTS } from './util.js';
 
 // ============================================================
 // State shape
@@ -124,6 +124,28 @@ function setupCourts(courts, desired) {
     existing.push({ id: existing.length + 1, teamA: null, teamB: null, source: null, startTime: null });
   }
   return existing.map((c, i) => ({ ...c, id: i + 1 }));
+}
+
+// Grow or shrink the court list without losing anyone. When shrinking, a game
+// in progress on a removed court moves to an empty remaining court if there is
+// one; otherwise its players are returned in `displaced` so the caller can put
+// them back in line.
+function resizeCourts(courts, desired) {
+  const kept = courts.slice(0, desired).map((c) => ({ ...c }));
+  const displaced = [];
+  for (const removed of courts.slice(desired)) {
+    if (!removed.teamA) continue;
+    const free = kept.find((c) => !c.teamA);
+    if (free) {
+      free.teamA = removed.teamA;
+      free.teamB = removed.teamB;
+      free.source = removed.source;
+      free.startTime = removed.startTime;
+    } else {
+      displaced.push(...removed.teamA, ...removed.teamB);
+    }
+  }
+  return { courts: setupCourts(kept, desired), displaced };
 }
 
 function snapshotState(state, label) {
@@ -268,6 +290,23 @@ function ensureModeConsistency(state) {
   return state;
 }
 
+// Every active player should be on a court or in a queue. Sessions saved before
+// court removal was fixed can contain players who are in neither; put them back
+// at the end of the waiting line and seat them if a court is free.
+function reclaimStrandedPlayers(state) {
+  const placed = new Set([
+    ...state.waiting,
+    ...state.winnersQueue,
+    ...state.losersQueue,
+    ...state.courts.flatMap((c) => (c.teamA ? [...c.teamA, ...c.teamB] : [])),
+  ]);
+  const stranded = state.players.filter((p) => !p.resting && !placed.has(p.id)).map((p) => p.id);
+  if (stranded.length === 0) return state;
+  return autoFillCourts(
+    ensureModeConsistency({ ...state, waiting: [...state.waiting, ...stranded] })
+  );
+}
+
 // ============================================================
 // Reducer
 // ============================================================
@@ -276,7 +315,7 @@ function reducer(state, action) {
     case 'LOAD': {
       // Hydrate fresh state with whatever we restored from storage.
       const loaded = action.payload || {};
-      return { ...state, ...loaded };
+      return reclaimStrandedPlayers({ ...state, ...loaded });
     }
 
     case 'TOAST':
@@ -427,11 +466,25 @@ function reducer(state, action) {
     }
 
     case 'SET_NUM_COURTS': {
-      const newCount = Math.max(1, Math.min(6, parseInt(action.value) || 2));
+      const parsed = parseInt(action.value, 10);
+      // Ignore anything that isn't a number (e.g. a field cleared mid-edit)
+      // rather than guessing a count and closing courts by accident.
+      if (!Number.isInteger(parsed)) return state;
+      const newCount = Math.max(MIN_COURTS, Math.min(MAX_COURTS, parsed));
       if (newCount === state.numCourts) return state;
       let next = { ...state, undoStack: snapshotState(state, 'change court count'), numCourts: newCount };
       if (next.started) {
-        next.courts = setupCourts(next.courts, newCount);
+        const { courts, displaced } = resizeCourts(next.courts, newCount);
+        next.courts = courts;
+        if (displaced.length > 0) {
+          // Their game was cut short, so they go to the front of the line.
+          next.waiting = [...displaced, ...next.waiting];
+          const closed = state.numCourts - newCount;
+          next.toast = {
+            msg: `${closed === 1 ? 'Court' : `${closed} courts`} removed — ${displaced.length} players moved to the front of the line`,
+            ts: Date.now(),
+          };
+        }
         next = ensureModeConsistency(next);
         next = autoFillCourts(next);
       }
@@ -716,7 +769,7 @@ export function StoreProvider({ children }) {
     const fresh = initialState();
     const loaded = loadLiveState();
     if (loaded) {
-      return {
+      return reclaimStrandedPlayers({
         ...fresh,
         ...loaded,
         // The session-local fields don't persist across reloads.
@@ -725,7 +778,7 @@ export function StoreProvider({ children }) {
           loaded.players?.length > 0 || loaded.history?.length > 0
             ? { msg: 'Session restored from your last visit', ts: Date.now() }
             : null,
-      };
+      });
     }
     return fresh;
   });

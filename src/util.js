@@ -25,6 +25,9 @@ export function formatDuration(ms) {
 
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 
+export const MIN_COURTS = 1;
+export const MAX_COURTS = 6;
+
 // Threshold for single-line vs bracket mode. Below this, brackets cause idle courts.
 export function isSingleLineMode(players, numCourts) {
   return players.length < 4 * numCourts + 4;

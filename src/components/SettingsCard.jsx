@@ -1,8 +1,25 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
+import { MIN_COURTS, MAX_COURTS } from '../util.js';
 
 export default function SettingsCard() {
   const { state, dispatch } = useStore();
+
+  // Keep what's being typed separate from the real court count, so clearing the
+  // field to retype a number doesn't change (or close) any courts mid-edit.
+  const [courtsDraft, setCourtsDraft] = useState(String(state.numCourts));
+  useEffect(() => {
+    setCourtsDraft(String(state.numCourts));
+  }, [state.numCourts]);
+
+  const onCourtsChange = (e) => {
+    const raw = e.target.value;
+    setCourtsDraft(raw);
+    const n = Number(raw);
+    if (raw.trim() !== '' && Number.isInteger(n) && n >= MIN_COURTS && n <= MAX_COURTS) {
+      dispatch({ type: 'SET_NUM_COURTS', value: n });
+    }
+  };
 
   const onStart = () => dispatch({ type: 'START_GAMES' });
   const onReset = () => {
@@ -19,10 +36,11 @@ export default function SettingsCard() {
           <input
             id="numCourts"
             type="number"
-            min={1}
-            max={6}
-            value={state.numCourts}
-            onChange={(e) => dispatch({ type: 'SET_NUM_COURTS', value: e.target.value })}
+            min={MIN_COURTS}
+            max={MAX_COURTS}
+            value={courtsDraft}
+            onChange={onCourtsChange}
+            onBlur={() => setCourtsDraft(String(state.numCourts))}
           />
         </div>
       </div>
