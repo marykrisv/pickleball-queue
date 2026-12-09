@@ -1,0 +1,75 @@
+// Fixed pairs: two players linked through `pairedWith` are always picked
+// together and always put on the same team.
+
+import type { Player, PlayerId } from '../types';
+
+/** Player id -> their fixed partner's id. */
+export type Partners = ReadonlyMap<PlayerId, PlayerId>;
+
+/** Every player in a valid two-way link, mapped to their partner. */
+export function fixedPartners(players: readonly Player[]): Partners {
+  const byId = new Map(players.map((player) => [player.id, player]));
+  const partners = new Map<PlayerId, PlayerId>();
+  for (const player of players) {
+    const partner = player.pairedWith ? byId.get(player.pairedWith) : undefined;
+    if (partner && partner.id !== player.id && partner.pairedWith === player.id) {
+      partners.set(player.id, partner.id);
+    }
+  }
+  return partners;
+}
+
+/**
+ * Splits a line into the units that move together: a fixed pair standing in
+ * the same line is one unit of two (at the place of whichever partner is
+ * further ahead); everyone else is a unit of one.
+ */
+function unitsInLine(line: readonly PlayerId[], partners: Partners): PlayerId[][] {
+  const inLine = new Set(line);
+  const grouped = new Set<PlayerId>();
+  const units: PlayerId[][] = [];
+  for (const id of line) {
+    if (grouped.has(id)) continue;
+    grouped.add(id);
+    const partner = partners.get(id);
+    if (partner != null && inLine.has(partner) && !grouped.has(partner)) {
+      grouped.add(partner);
+      units.push([id, partner]);
+    } else {
+      units.push([id]);
+    }
+  }
+  return units;
+}
+
+/** Reorders a line so each fixed pair stands together. */
+export function keepPairsTogether(line: readonly PlayerId[], partners: Partners): PlayerId[] {
+  return unitsInLine(line, partners).flat();
+}
+
+/**
+ * The earliest `size` players in `line` that keep fixed pairs whole: a pair is
+ * taken together or not at all, so someone further back may be taken ahead of
+ * a pair that doesn't fit. Returns null if no such group exists.
+ */
+export function takeFromLine(
+  line: readonly PlayerId[],
+  size: number,
+  partners: Partners
+): PlayerId[] | null {
+  const units = unitsInLine(line, partners);
+
+  // Take or skip each unit in turn, preferring to take the ones nearest the front.
+  const takeFrom = (unitIdx: number, spotsLeft: number): PlayerId[] | null => {
+    if (spotsLeft === 0) return [];
+    if (unitIdx >= units.length) return null;
+    const unit = units[unitIdx];
+    if (unit.length <= spotsLeft) {
+      const rest = takeFrom(unitIdx + 1, spotsLeft - unit.length);
+      if (rest) return [...unit, ...rest];
+    }
+    return takeFrom(unitIdx + 1, spotsLeft);
+  };
+
+  return takeFrom(0, size);
+}

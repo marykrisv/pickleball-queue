@@ -17,7 +17,13 @@ Then open http://localhost:1420.
 npm run build
 ```
 
-The static site goes to `dist/` — you can host it anywhere or open `dist/index.html` directly in a browser.
+This type-checks the project and then builds it. The static site goes to `dist/` — you can host it anywhere or open `dist/index.html` directly in a browser.
+
+To type-check without building:
+
+```bash
+npm run typecheck
+```
 
 ## Deploy to GitHub Pages
 
@@ -41,12 +47,35 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
 - Leaderboard with W, L, GP, Win%, Best Streak — collapsible at the bottom
 - End Session archives to `localStorage`; Past Sessions modal lets you view, re-export, or delete
 - Auto-saves the live session to `localStorage` so a refresh doesn't lose state
-- Export CSV, Markdown (clipboard), JSON, or print
+- Export CSV, Markdown (clipboard), JSON, or PDF
 
 ## Tech
 
-- React 19
+- React 19 + TypeScript (strict)
 - Vite
 - Vanilla CSS (no UI library)
 - React Context + useReducer for state
 - `localStorage` for persistence
+
+## Project layout
+
+```
+src/
+  types.ts        Shared types: players, courts, queue types, app state
+  util.ts         Small general helpers (shuffle, formatting, ...)
+  game/           The rules, as plain functions with no React
+    fillCourts.ts   Seating the next four on an empty court
+    winnersStay.ts  Winners stay & split
+    roundRobin.ts   Round robin picking and team mixing
+    fixedPairs.ts   Keeping fixed pairs together
+    lines.ts        The waiting line and the winners/losers queues
+    courts.ts, teams.ts, players.ts, results.ts, scores.ts, leaderboard.ts, queueTypes.ts
+  state/          App state
+    actions.ts      Every action the UI can dispatch
+    reducer.ts      Routes each action to its handler
+    handlers/       One function per action (players, games, session)
+    storage.ts      Saving and restoring sessions in localStorage
+    store.tsx       React context provider and the useStore hook
+  exports/        CSV, Markdown, JSON and PDF exports
+  components/     React components (courts/ holds the court cards)
+```

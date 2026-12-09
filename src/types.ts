@@ -1,0 +1,147 @@
+// Shared domain types.
+
+export type PlayerId = string;
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  wins: number;
+  losses: number;
+  gamesPlayed: number;
+  /** Current win streak. Under winners-stay rules a streak rotates the player off. */
+  consecutiveWins: number;
+  bestStreak: number;
+  /** Their partner in their last game, so the next game can avoid a repeat. */
+  lastPartner: PlayerId | null;
+  resting: boolean;
+  /** Fixed partner: the two are always picked together and put on the same team. */
+  pairedWith: PlayerId | null;
+}
+
+export type Team = [PlayerId, PlayerId];
+export type TeamSide = 'A' | 'B';
+
+/** Two teams facing each other. */
+export interface Matchup {
+  teamA: Team;
+  teamB: Team;
+}
+
+/**
+ * The rules the session is played under, chosen in Settings.
+ *  - winnersStay: one line; winners stay on and split, and come off after a streak.
+ *  - brackets: winners play winners and losers play losers, taking turns.
+ *  - roundRobin: all four come off after each game and partners are mixed.
+ */
+export type QueueType = 'winnersStay' | 'brackets' | 'roundRobin';
+
+export type Bracket = 'winners' | 'losers';
+
+/** Where the four players on a court came from. */
+export type CourtSource =
+  | 'waiting'
+  | 'initial'
+  | 'winners'
+  | 'losers'
+  | 'continued'
+  | 'round-robin'
+  | 'mixed';
+
+export interface EmptyCourt {
+  id: number;
+  teamA: null;
+  teamB: null;
+  source: null;
+  startTime: null;
+}
+
+export interface ActiveCourt extends Matchup {
+  id: number;
+  source: CourtSource;
+  /** When the game started (ms since epoch). */
+  startTime: number | null;
+}
+
+export type Court = EmptyCourt | ActiveCourt;
+
+/** How often two players have been partners and opponents this round. */
+export interface PairStats {
+  partner: number;
+  opponent: number;
+}
+
+/** Pair stats keyed by the two player ids, as "idA|idB". */
+export type Pairings = Record<string, PairStats>;
+
+export interface GameRecord {
+  court: number;
+  /** Player names, not ids, so the record survives players being removed. */
+  winners: string[];
+  losers: string[];
+  winnerScore?: number | null;
+  loserScore?: number | null;
+  source: CourtSource | null;
+  /** A Date while the session is live; an ISO string once archived. */
+  time: Date | string;
+  durationMs: number | null;
+}
+
+export interface Toast {
+  msg: string;
+  ts: number;
+}
+
+export interface AppState {
+  sessionName: string;
+  sessionDate: string;
+  players: Player[];
+  /** Everyone in line (winners stay, round robin), or those yet to play (brackets). */
+  waiting: PlayerId[];
+  winnersQueue: PlayerId[];
+  losersQueue: PlayerId[];
+  courts: Court[];
+  numCourts: number;
+  queueType: QueueType;
+  /** Used to mix partners and opponents in round robin. */
+  pairings: Pairings;
+  /** Player id -> number of the last game they finished this round. */
+  lastGameOf: Record<PlayerId, number>;
+  /** Finished games, newest first. */
+  history: GameRecord[];
+  started: boolean;
+  /** Which bracket fills the next court; flips each time a bracket court fills. */
+  nextBracket: Bracket;
+  undoStack: UndoEntry[];
+  toast: Toast | null;
+}
+
+/** The part of the state that is saved and restored; the rest is per page load. */
+export type SavedState = Omit<AppState, 'undoStack' | 'toast'>;
+
+export interface UndoEntry {
+  data: SavedState;
+  label: string;
+}
+
+/** The three lines a player can stand in. */
+export type LineKey = 'waiting' | 'winnersQueue' | 'losersQueue';
+export type Lines = Pick<AppState, LineKey>;
+
+/** A session saved to Past Sessions. */
+export interface ArchivedSession {
+  id: string;
+  name: string;
+  date: string;
+  endedAt: string;
+  players: Player[];
+  history: GameRecord[];
+}
+
+/** What the exports and the leaderboard need to know about a session, live or archived. */
+export interface SessionSummary {
+  name: string;
+  date: string;
+  endedAt: string | null;
+  players: Player[];
+  history: GameRecord[];
+}

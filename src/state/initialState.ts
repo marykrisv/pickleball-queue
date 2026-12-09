@@ -1,0 +1,23 @@
+import type { AppState } from '../types';
+import { todayISO } from '../util';
+
+export function initialState(): AppState {
+  return {
+    sessionName: 'Pickleball Session',
+    sessionDate: todayISO(),
+    players: [],
+    waiting: [],
+    winnersQueue: [],
+    losersQueue: [],
+    courts: [],
+    numCourts: 2,
+    queueType: 'winnersStay',
+    pairings: {},
+    lastGameOf: {},
+    history: [],
+    started: false,
+    nextBracket: 'winners',
+    undoStack: [],
+    toast: null,
+  };
+}
