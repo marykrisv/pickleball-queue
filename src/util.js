@@ -88,6 +88,89 @@ export function usesSingleLine(state) {
   return getQueueMode(state) !== 'brackets';
 }
 
+// ---- Fixed pairs ----
+// Two players can be linked as a fixed pair (each player's `pairedWith` holds
+// the other's id) so they are always on the same team.
+
+// Map of id -> partner id for every player in a valid two-way link.
+export function fixedPartners(players) {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const partners = new Map();
+  for (const p of players) {
+    const partner = p.pairedWith ? byId.get(p.pairedWith) : null;
+    if (partner && partner.id !== p.id && partner.pairedWith === p.id) partners.set(p.id, partner.id);
+  }
+  return partners;
+}
+
+// Reorders a line so each fixed pair stands together, at the place of whichever
+// partner was further ahead.
+export function keepPairsTogether(line, partners) {
+  const inLine = new Set(line);
+  const placed = new Set();
+  const out = [];
+  for (const id of line) {
+    if (placed.has(id)) continue;
+    out.push(id);
+    placed.add(id);
+    const partner = partners.get(id);
+    if (partner != null && inLine.has(partner) && !placed.has(partner)) {
+      out.push(partner);
+      placed.add(partner);
+    }
+  }
+  return out;
+}
+
+// The earliest `size` players in `line` that keep fixed pairs whole: a pair is
+// taken together or not at all, so someone further back may be taken ahead of a
+// pair that doesn't fit. Returns null if no such group exists.
+export function takeFromLine(line, size, partners) {
+  const inLine = new Set(line);
+  const seen = new Set();
+  const units = [];
+  for (const id of line) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const partner = partners.get(id);
+    if (partner != null && inLine.has(partner) && !seen.has(partner)) {
+      seen.add(partner);
+      units.push([id, partner]);
+    } else {
+      units.push([id]);
+    }
+  }
+  const pick = (i, remaining) => {
+    if (remaining === 0) return [];
+    if (i >= units.length) return null;
+    if (units[i].length <= remaining) {
+      const rest = pick(i + 1, remaining - units[i].length);
+      if (rest) return [...units[i], ...rest];
+    }
+    return pick(i + 1, remaining);
+  };
+  return pick(0, size);
+}
+
+// The ways to split four players into two teams ([a0,a1,b0,b1]) that keep every
+// fixed pair among them on the same team.
+export function teamArrangements(four, partners) {
+  const [a, b, c, d] = four;
+  const all = [
+    [a, b, c, d],
+    [a, c, b, d],
+    [a, d, b, c],
+  ];
+  const together = (arr) =>
+    arr.every((id, i) => {
+      const partner = partners.get(id);
+      if (partner == null || !arr.includes(partner)) return true;
+      return arr[i < 2 ? 1 - i : 5 - i] === partner;
+    });
+  const valid = all.filter(together);
+  return valid.length > 0 ? valid : all;
+}
+
 // ---- Round robin helpers ----
 
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -131,9 +214,16 @@ const ROUND_ROBIN_LOOKAHEAD = 2;
 // line. The first in line always plays; the other three come from the next few
 // in line, choosing the group that has shared a court the least. Ties go to
 // whoever is nearest the front, so with no history it is simply the first four.
-// Deterministic, so the UI can show exactly who is up next.
-export function pickRoundRobinFour(waiting, pairings) {
+// Fixed pairs are kept whole. Deterministic, so the UI can show exactly who is
+// up next.
+export function pickRoundRobinFour(waiting, pairings, partners = new Map()) {
   if (waiting.length < 4) return null;
+  const inLine = new Set(waiting);
+  const keepsPairs = (group) =>
+    group.every((id) => {
+      const partner = partners.get(id);
+      return partner == null || !inLine.has(partner) || group.includes(partner);
+    });
   const [anchor, ...rest] = waiting.slice(0, 4 + ROUND_ROBIN_LOOKAHEAD);
   const met = (a, b) => {
     const s = pairStats(pairings, a, b);
@@ -145,6 +235,7 @@ export function pickRoundRobinFour(waiting, pairings) {
     for (let j = i + 1; j < rest.length - 1; j++) {
       for (let k = j + 1; k < rest.length; k++) {
         const group = [anchor, rest[i], rest[j], rest[k]];
+        if (!keepsPairs(group)) continue;
         let score = 0;
         for (let x = 0; x < 4; x++) for (let y = x + 1; y < 4; y++) score += met(group[x], group[y]);
         if (score < bestScore) {
@@ -154,5 +245,6 @@ export function pickRoundRobinFour(waiting, pairings) {
       }
     }
   }
-  return best;
+  // Nothing near the front keeps the pairs whole — take the earliest group that does.
+  return best || takeFromLine(waiting, 4, partners);
 }

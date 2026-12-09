@@ -15,6 +15,10 @@ import {
   pickRoundRobinFour,
   roundRobinHold,
   MAX_SCORE,
+  fixedPartners,
+  keepPairsTogether,
+  takeFromLine,
+  teamArrangements,
 } from './util.js';
 
 // ============================================================
@@ -176,17 +180,13 @@ function snapshotState(state, label) {
 
 // Given 4 player IDs, return them reordered as [a0,a1,b0,b1] so that
 // teamA=[a0,a1] and teamB=[b0,b1] minimise previous-partner conflicts.
+// Fixed pairs always stay on the same team.
 function splitFromPartners(picked, players) {
   const lastPartnerOf = {};
   for (const p of players) {
     if (p.lastPartner) lastPartnerOf[p.id] = p.lastPartner;
   }
-  const [a, b, c, d] = picked;
-  const arrangements = [
-    [a, b, c, d],
-    [a, c, b, d],
-    [a, d, b, c],
-  ];
+  const arrangements = teamArrangements(picked, fixedPartners(players));
   const wasPartner = (x, y) => lastPartnerOf[x] === y || lastPartnerOf[y] === x;
   const scored = arrangements.map((arr) => ({
     arr,
@@ -200,13 +200,8 @@ function splitFromPartners(picked, players) {
 // Round robin: of the three ways to split four players into two teams, use the
 // one whose partners have teamed up least; among equals, the one whose
 // opponents have faced each other least. Returns [a0,a1,b0,b1].
-function splitForRoundRobin(picked, pairings) {
-  const [a, b, c, d] = picked;
-  const arrangements = [
-    [a, b, c, d],
-    [a, c, b, d],
-    [a, d, b, c],
-  ];
+function splitForRoundRobin(picked, pairings, partners) {
+  const arrangements = teamArrangements(picked, partners);
   const partnered = (x, y) => pairStats(pairings, x, y).partner;
   const opposed = (x, y) => pairStats(pairings, x, y).opponent;
   const scored = arrangements.map((arr) => ({
@@ -232,22 +227,25 @@ function tryFillCourt(state, court) {
   let winnersQueue = state.winnersQueue;
   let losersQueue = state.losersQueue;
   let nextBracket = state.nextBracket || 'winners';
+  // Fixed pairs are taken from a line together or not at all.
+  const partners = fixedPartners(state.players);
+  const without = (line, ids) => line.filter((id) => !ids.includes(id));
 
   if (mode === 'roundRobin') {
     if (roundRobinHold(state)) return null;
-    picked = pickRoundRobinFour(waiting, state.pairings);
+    picked = pickRoundRobinFour(waiting, state.pairings, partners);
     if (!picked) return null;
     source = 'round-robin';
-    waiting = waiting.filter((id) => !picked.includes(id));
+    waiting = without(waiting, picked);
   } else if (single) {
-    if (waiting.length < 4) return null;
+    picked = takeFromLine(waiting, 4, partners);
+    if (!picked) return null;
     source = 'waiting';
-    picked = waiting.slice(0, 4);
-    waiting = waiting.slice(4);
-  } else if (waiting.length >= 4) {
+    waiting = without(waiting, picked);
+  } else if (waiting.length >= 4 && takeFromLine(waiting, 4, partners)) {
     source = 'initial';
-    picked = waiting.slice(0, 4);
-    waiting = waiting.slice(4);
+    picked = takeFromLine(waiting, 4, partners);
+    waiting = without(waiting, picked);
   } else {
     // Bracket mode: alternate winners <-> losers via `nextBracket`.
     const intended = nextBracket === 'losers' ? 'losers' : 'winners';
@@ -255,20 +253,22 @@ function tryFillCourt(state, court) {
     const intendedQ = intended === 'winners' ? winnersQueue : losersQueue;
     const otherQ = other === 'winners' ? winnersQueue : losersQueue;
 
-    if (intendedQ.length >= 4) {
+    const fromIntended = takeFromLine(intendedQ, 4, partners);
+    const fromOther = fromIntended ? null : takeFromLine(otherQ, 4, partners);
+    if (fromIntended) {
       source = intended;
-      picked = intendedQ.slice(0, 4);
-      if (intended === 'winners') winnersQueue = winnersQueue.slice(4);
-      else losersQueue = losersQueue.slice(4);
+      picked = fromIntended;
+      if (intended === 'winners') winnersQueue = without(winnersQueue, picked);
+      else losersQueue = without(losersQueue, picked);
       // Successfully filled from intended — flip the indicator.
       nextBracket = other;
-    } else if (otherQ.length >= 4) {
+    } else if (fromOther) {
       // Intended bracket isn't ready; fall back to the other so the court doesn't sit idle.
       // Don't flip — next time we still want to try the originally intended bracket first.
       source = other;
-      picked = otherQ.slice(0, 4);
-      if (other === 'winners') winnersQueue = winnersQueue.slice(4);
-      else losersQueue = losersQueue.slice(4);
+      picked = fromOther;
+      if (other === 'winners') winnersQueue = without(winnersQueue, picked);
+      else losersQueue = without(losersQueue, picked);
     } else {
       return null;
     }
@@ -276,7 +276,7 @@ function tryFillCourt(state, court) {
 
   const ordered =
     mode === 'roundRobin'
-      ? splitForRoundRobin(picked, state.pairings)
+      ? splitForRoundRobin(picked, state.pairings, partners)
       : splitFromPartners(shuffle(picked), state.players);
   const newCourt = {
     ...court,
@@ -341,8 +341,8 @@ function unstickBrackets(state) {
   const pool = losersFirst
     ? [...state.losersQueue, ...state.winnersQueue, ...state.waiting]
     : [...state.winnersQueue, ...state.losersQueue, ...state.waiting];
-  if (pool.length < 4) return state;
-  const picked = pool.slice(0, 4);
+  const picked = takeFromLine(pool, 4, fixedPartners(state.players));
+  if (!picked) return state;
   const ordered = splitFromPartners(shuffle(picked), state.players);
   const without = (queue) => queue.filter((id) => !picked.includes(id));
   return {
@@ -381,6 +381,55 @@ function ensureModeConsistency(state) {
   return state;
 }
 
+// Winners-stay continuation: given the winners staying on (0, 1 or 2 players)
+// and the waiting line, returns { teamA, teamB } for the next game on that
+// court, or null if one can't be formed.
+//  - Two winners normally split and each takes one of the next two singles.
+//  - They stay together instead when they're a fixed pair, when a fixed pair is
+//    first in line (the pair plays them as a team), or when the line doesn't
+//    have two singles to split with.
+//  - One winner (their partner rotated out) gets a single as a partner.
+function planWinnersStayGame(staying, stayTogether, waiting, partners, players) {
+  if (staying.length === 0) return null;
+  const lastPartner = (id) => players.find((pl) => pl.id === id)?.lastPartner;
+  const wasPartner = (x, y) => lastPartner(x) === y || lastPartner(y) === x;
+  const inPairInLine = (id) => partners.has(id) && waiting.includes(partners.get(id));
+
+  if (staying.length === 2) {
+    const [s0, s1] = staying;
+    const singles = waiting.filter((id) => !inPairInLine(id));
+    const pairIsFirst = waiting.length > 0 && inPairInLine(waiting[0]);
+    if (!stayTogether && !pairIsFirst && singles.length >= 2) {
+      // Split the winners; pick the assignment with fewer repeat partners.
+      const [f0, f1] = shuffle(singles.slice(0, 2));
+      const c1 = (wasPartner(s0, f0) ? 1 : 0) + (wasPartner(s1, f1) ? 1 : 0);
+      const c2 = (wasPartner(s0, f1) ? 1 : 0) + (wasPartner(s1, f0) ? 1 : 0);
+      return c2 < c1
+        ? { teamA: [s0, f1], teamB: [s1, f0] }
+        : { teamA: [s0, f0], teamB: [s1, f1] };
+    }
+    const opponents = takeFromLine(waiting, 2, partners);
+    return opponents ? { teamA: [s0, s1], teamB: opponents } : null;
+  }
+
+  // One winner staying: three more from the line, keeping any fixed pair whole.
+  const [s0] = staying;
+  const fresh = takeFromLine(waiting, 3, partners);
+  if (!fresh) return null;
+  const options = shuffle(fresh)
+    .filter((x) => !(partners.has(x) && fresh.includes(partners.get(x))))
+    .map((x) => ({ teamA: [s0, x], teamB: fresh.filter((id) => id !== x) }));
+  if (options.length === 0) return null;
+  const scored = options.map((o) => ({
+    o,
+    score:
+      (wasPartner(o.teamA[0], o.teamA[1]) ? 1 : 0) + (wasPartner(o.teamB[0], o.teamB[1]) ? 1 : 0),
+  }));
+  const min = Math.min(...scored.map((x) => x.score));
+  const best = scored.filter((x) => x.score === min);
+  return best[Math.floor(Math.random() * best.length)].o;
+}
+
 // Every active player should be on a court or in a queue. Sessions saved before
 // court removal was fixed can contain players who are in neither; put them back
 // at the end of the waiting line and seat them if a court is free.
@@ -394,7 +443,10 @@ function reclaimStrandedPlayers(state) {
   const stranded = state.players.filter((p) => !p.resting && !placed.has(p.id)).map((p) => p.id);
   if (stranded.length === 0) return state;
   return autoFillCourts(
-    ensureModeConsistency({ ...state, waiting: [...state.waiting, ...stranded] })
+    ensureModeConsistency({
+      ...state,
+      waiting: keepPairsTogether([...state.waiting, ...stranded], fixedPartners(state.players)),
+    })
   );
 }
 
@@ -502,7 +554,10 @@ function reducer(state, action) {
         }
         return court;
       });
-      next.players = next.players.filter((p) => p.id !== id);
+      // Their fixed partner, if any, goes back to being a single.
+      next.players = next.players
+        .filter((p) => p.id !== id)
+        .map((p) => (p.pairedWith === id ? { ...p, pairedWith: null } : p));
       next.waiting = next.waiting.filter((pid) => pid !== id);
       next.winnersQueue = next.winnersQueue.filter((pid) => pid !== id);
       next.losersQueue = next.losersQueue.filter((pid) => pid !== id);
@@ -515,18 +570,25 @@ function reducer(state, action) {
       const player = state.players.find((p) => p.id === id);
       if (!player) return state;
       const becomingResting = !player.resting;
+      // A fixed pair rests and resumes together.
+      const partnerId = fixedPartners(state.players).get(id);
+      const partner = partnerId != null ? state.players.find((p) => p.id === partnerId) : null;
+      const ids = partner ? [id, partner.id] : [id];
+      const who = partner ? `${player.name} & ${partner.name}` : player.name;
       let next = {
         ...state,
-        undoStack: snapshotState(state, becomingResting ? `rest ${player.name}` : `resume ${player.name}`),
+        undoStack: snapshotState(state, becomingResting ? `rest ${who}` : `resume ${who}`),
       };
       next.players = next.players.map((p) =>
-        p.id === id ? { ...p, resting: becomingResting, consecutiveWins: becomingResting ? 0 : p.consecutiveWins } : p
+        ids.includes(p.id)
+          ? { ...p, resting: becomingResting, consecutiveWins: becomingResting ? 0 : p.consecutiveWins }
+          : p
       );
       if (becomingResting) {
-        // If on a court, abandon the game and return the other 3 to the front of waiting.
+        // If on a court, abandon the game and return the others to the front of waiting.
         next.courts = next.courts.map((court) => {
-          if (court.teamA && (court.teamA.includes(id) || court.teamB.includes(id))) {
-            const others = [...court.teamA, ...court.teamB].filter((pid) => pid !== id);
+          if (court.teamA && ids.some((pid) => court.teamA.includes(pid) || court.teamB.includes(pid))) {
+            const others = [...court.teamA, ...court.teamB].filter((pid) => !ids.includes(pid));
             others.forEach((pid) => {
               if (
                 !next.waiting.includes(pid) &&
@@ -540,17 +602,81 @@ function reducer(state, action) {
           }
           return court;
         });
-        next.waiting = next.waiting.filter((pid) => pid !== id);
-        next.winnersQueue = next.winnersQueue.filter((pid) => pid !== id);
-        next.losersQueue = next.losersQueue.filter((pid) => pid !== id);
-        next.toast = { msg: `${player.name} is resting`, ts: Date.now() };
+        next.waiting = next.waiting.filter((pid) => !ids.includes(pid));
+        next.winnersQueue = next.winnersQueue.filter((pid) => !ids.includes(pid));
+        next.losersQueue = next.losersQueue.filter((pid) => !ids.includes(pid));
+        next.toast = { msg: `${who} ${partner ? 'are' : 'is'} resting`, ts: Date.now() };
       } else {
         // Resuming — add to back of waiting; distribution/auto-fill will sort it out.
-        next.waiting = [...next.waiting, id];
-        next.toast = { msg: `${player.name} is back in the queue`, ts: Date.now() };
+        next.waiting = [...next.waiting.filter((pid) => !ids.includes(pid)), ...ids];
+        next.toast = { msg: `${who} ${partner ? 'are' : 'is'} back in the queue`, ts: Date.now() };
       }
       next = ensureModeConsistency(next);
       return autoFillCourts(next);
+    }
+
+    case 'PAIR_PLAYERS': {
+      const { a, b } = action;
+      const pa = state.players.find((p) => p.id === a);
+      const pb = state.players.find((p) => p.id === b);
+      if (!pa || !pb || a === b) return state;
+      const fail = (msg) => ({ ...state, toast: { msg, ts: Date.now() } });
+      const partners = fixedPartners(state.players);
+      if (partners.has(a) || partners.has(b)) {
+        return fail(`${partners.has(a) ? pa.name : pb.name} is already in a fixed pair`);
+      }
+      if (!!pa.resting !== !!pb.resting) {
+        return fail('Resume or rest both players before pairing them');
+      }
+      // Mid-game they can only be paired if they're already partners on a court.
+      const courtOf = (id) =>
+        state.courts.find((c) => c.teamA && (c.teamA.includes(id) || c.teamB.includes(id)));
+      const courtA = courtOf(a);
+      const courtB = courtOf(b);
+      if (courtA || courtB) {
+        const sameTeam =
+          courtA &&
+          courtA === courtB &&
+          [courtA.teamA, courtA.teamB].some((t) => t.includes(a) && t.includes(b));
+        if (!sameTeam) return fail("Can't pair mid-game — wait until both are off the court");
+      }
+
+      let next = {
+        ...state,
+        undoStack: snapshotState(state, `pair ${pa.name} & ${pb.name}`),
+        players: state.players.map((p) =>
+          p.id === a ? { ...p, pairedWith: b } : p.id === b ? { ...p, pairedWith: a } : p
+        ),
+        toast: { msg: `${pa.name} & ${pb.name} will always play together`, ts: Date.now() },
+      };
+      // Stand them together in line. If they're in different lines, the second
+      // player joins the first one's line.
+      const lines = ['waiting', 'winnersQueue', 'losersQueue'];
+      const lineOf = (id) => lines.find((key) => next[key].includes(id));
+      const lineA = lineOf(a);
+      const lineB = lineOf(b);
+      if (lineA && lineB && lineA !== lineB) {
+        next[lineB] = next[lineB].filter((id) => id !== b);
+        next[lineA] = [...next[lineA], b];
+      }
+      const nowPartners = fixedPartners(next.players);
+      for (const key of lines) next[key] = keepPairsTogether(next[key], nowPartners);
+      return autoFillCourts(next);
+    }
+
+    case 'UNPAIR_PLAYER': {
+      const player = state.players.find((p) => p.id === action.id);
+      const partnerId = fixedPartners(state.players).get(action.id);
+      if (!player || partnerId == null) return state;
+      const partner = state.players.find((p) => p.id === partnerId);
+      return {
+        ...state,
+        undoStack: snapshotState(state, `unpair ${player.name} & ${partner.name}`),
+        players: state.players.map((p) =>
+          p.id === player.id || p.id === partnerId ? { ...p, pairedWith: null } : p
+        ),
+        toast: { msg: `${player.name} & ${partner.name} are no longer a fixed pair`, ts: Date.now() },
+      };
     }
 
     case 'CLEAR_ALL': {
@@ -619,7 +745,7 @@ function reducer(state, action) {
         ...state,
         undoStack: snapshotState(state, 'start games'),
         started: true,
-        waiting: shuffle(state.waiting),
+        waiting: keepPairsTogether(shuffle(state.waiting), fixedPartners(state.players)),
         nextBracket: 'winners',
       };
       next.courts = setupCourts(next.courts, next.numCourts);
@@ -630,7 +756,10 @@ function reducer(state, action) {
       let next = {
         ...state,
         undoStack: snapshotState(state, 'reset round'),
-        waiting: state.players.filter((p) => !p.resting).map((p) => p.id),
+        waiting: keepPairsTogether(
+          state.players.filter((p) => !p.resting).map((p) => p.id),
+          fixedPartners(state.players)
+        ),
         winnersQueue: [],
         losersQueue: [],
         nextBracket: 'winners',
@@ -745,78 +874,46 @@ function reducer(state, action) {
             : c
         );
       } else if (mode === 'single') {
-        // King-of-court continuation:
+        // Winners stay:
         // - Losers go to back of queue.
-        // - Winners stay (split) unless they've already won 2+ in a row.
+        // - Winners stay on (and split) unless they've already won 2+ in a row.
+        // - A fixed pair stays or leaves as one, and never splits.
+        const partners = fixedPartners(next.players);
+        const streakOf = (pid) => next.players.find((pl) => pl.id === pid)?.consecutiveWins || 0;
+        const winnersArePair = partners.get(winners[0]) === winners[1];
         let waiting = [...next.waiting, ...losers];
-        const staying = [];
-        const leaving = [];
-        for (const pid of winners) {
-          const p = next.players.find((pl) => pl.id === pid);
-          if (p && p.consecutiveWins >= 2) {
-            leaving.push(pid);
-            // Reset their streak on rotation out
-            next.players = next.players.map((pl) =>
-              pl.id === pid ? { ...pl, consecutiveWins: 0 } : pl
-            );
-          } else {
-            staying.push(pid);
-          }
+        let staying = [];
+        let leaving = [];
+        if (winnersArePair) {
+          if (winners.some((pid) => streakOf(pid) >= 2)) leaving = [...winners];
+          else staying = [...winners];
+        } else {
+          for (const pid of winners) (streakOf(pid) >= 2 ? leaving : staying).push(pid);
+        }
+        if (leaving.length > 0) {
+          // Reset their streak on rotation out
+          next.players = next.players.map((pl) =>
+            leaving.includes(pl.id) ? { ...pl, consecutiveWins: 0 } : pl
+          );
         }
         waiting = [...waiting, ...leaving];
 
         let updatedCourt = { ...court, teamA: null, teamB: null, source: null, startTime: null };
 
-        if (staying.length === 0 || waiting.length < 4 - staying.length) {
-          // Can't immediately field a continuation game; let autoFill handle it
-          waiting = [...waiting, ...staying];
-        } else {
-          const needed = 4 - staying.length;
-          const fresh = waiting.slice(0, needed);
-          waiting = waiting.slice(needed);
-          const shuffledFresh = shuffle(fresh);
-          let teamA, teamB;
-          const lp = (id) => next.players.find((pl) => pl.id === id)?.lastPartner;
-          const wasPartner = (x, y) => lp(x) === y || lp(y) === x;
-          if (staying.length === 2) {
-            // staying players were partners — split them; pick best fresh assignment
-            const [s0, s1] = staying;
-            const [f0, f1] = shuffledFresh;
-            const c1 = (wasPartner(s0, f0) ? 1 : 0) + (wasPartner(s1, f1) ? 1 : 0);
-            const c2 = (wasPartner(s0, f1) ? 1 : 0) + (wasPartner(s1, f0) ? 1 : 0);
-            if (c2 < c1) {
-              teamA = [s0, f1];
-              teamB = [s1, f0];
-            } else {
-              teamA = [s0, f0];
-              teamB = [s1, f1];
-            }
-          } else {
-            // staying.length === 1: stayer anchors teamA, pick best partner from 3 fresh
-            const [s0] = staying;
-            const [x, y, z] = shuffledFresh;
-            const options = [
-              { ta: [s0, x], tb: [y, z] },
-              { ta: [s0, y], tb: [x, z] },
-              { ta: [s0, z], tb: [x, y] },
-            ];
-            const scored = options.map((o) => ({
-              o,
-              score: (wasPartner(o.ta[0], o.ta[1]) ? 1 : 0) + (wasPartner(o.tb[0], o.tb[1]) ? 1 : 0),
-            }));
-            const min = Math.min(...scored.map((s) => s.score));
-            const best = scored.filter((s) => s.score === min);
-            const chosen = best[Math.floor(Math.random() * best.length)].o;
-            teamA = chosen.ta;
-            teamB = chosen.tb;
-          }
+        const game = planWinnersStayGame(staying, winnersArePair, waiting, partners, next.players);
+        if (game) {
+          const fresh = [...game.teamA, ...game.teamB].filter((pid) => !staying.includes(pid));
+          waiting = waiting.filter((pid) => !fresh.includes(pid));
           updatedCourt = {
             ...court,
-            teamA,
-            teamB,
+            teamA: game.teamA,
+            teamB: game.teamB,
             source: 'continued',
             startTime: Date.now(),
           };
+        } else {
+          // Can't immediately field a continuation game; let autoFill handle it
+          waiting = [...waiting, ...staying];
         }
 
         next.courts = next.courts.map((c, i) => (i === courtIdx ? updatedCourt : c));
@@ -839,6 +936,24 @@ function reducer(state, action) {
       const { courtIdx, teamA, teamB } = action;
       const court = state.courts[courtIdx];
       if (!court || !court.teamA) return state;
+
+      // A fixed pair can't be put on opposite teams, or on court without each other.
+      const editPartners = fixedPartners(state.players);
+      for (const team of [teamA, teamB]) {
+        for (const pid of team) {
+          const partnerId = editPartners.get(pid);
+          if (partnerId != null && !team.includes(partnerId)) {
+            const nameOf = (x) => state.players.find((p) => p.id === x)?.name || '?';
+            return {
+              ...state,
+              toast: {
+                msg: `${nameOf(pid)} & ${nameOf(partnerId)} are a fixed pair — keep them on the same team`,
+                ts: Date.now(),
+              },
+            };
+          }
+        }
+      }
 
       const oldPlayers = [...court.teamA, ...court.teamB];
       const newPlayers = [...teamA, ...teamB];

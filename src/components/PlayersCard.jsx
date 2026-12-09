@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import { useStore } from '../state.jsx';
+import { fixedPartners } from '../util.js';
 
 export default function PlayersCard() {
   const { state, dispatch } = useStore();
   const [name, setName] = useState('');
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
+  // Player whose "pair with…" picker is open.
+  const [pairingId, setPairingId] = useState(null);
+
+  const partners = fixedPartners(state.players);
+  const nameOf = (id) => state.players.find((pl) => pl.id === id)?.name || '?';
 
   const submitAdd = () => {
     if (!name.trim()) return;
@@ -75,6 +81,9 @@ export default function PlayersCard() {
             const onCourt = state.courts.some(
               (c) => c.teamA && (c.teamA.includes(p.id) || c.teamB.includes(p.id))
             );
+            const partnerId = partners.get(p.id);
+            const paired = partnerId != null;
+            const candidates = state.players.filter((o) => o.id !== p.id && !partners.has(o.id));
             return (
               <li key={p.id} className={`player-row${p.resting ? ' player-resting' : ''}`}>
                 <span className="player-info">
@@ -82,9 +91,29 @@ export default function PlayersCard() {
                   <span className="player-stats">
                     {p.wins}W-{p.losses}L
                   </span>
+                  {paired && (
+                    <span className="pair-badge" title={`Always plays with ${nameOf(partnerId)}`}>
+                      🔗 {nameOf(partnerId)}
+                    </span>
+                  )}
                   {p.resting && <span className="resting-badge">💤 Resting</span>}
                 </span>
                 <span className="player-actions">
+                  <button
+                    className={`pair-toggle${paired ? ' paired' : ''}`}
+                    onClick={() => {
+                      if (paired) dispatch({ type: 'UNPAIR_PLAYER', id: p.id });
+                      else setPairingId(pairingId === p.id ? null : p.id);
+                    }}
+                    disabled={!paired && candidates.length === 0}
+                    title={
+                      paired
+                        ? `Unpair from ${nameOf(partnerId)}`
+                        : 'Pair with another player so they always play together'
+                    }
+                  >
+                    {paired ? 'Unpair' : 'Pair'}
+                  </button>
                   <button
                     className="rest-toggle"
                     onClick={() => dispatch({ type: 'TOGGLE_PLAYER_REST', id: p.id })}
@@ -103,6 +132,26 @@ export default function PlayersCard() {
                     ✕
                   </button>
                 </span>
+                {pairingId === p.id && !paired && (
+                  <span className="pair-picker">
+                    <select
+                      aria-label={`Pair ${p.name} with`}
+                      value=""
+                      autoFocus
+                      onChange={(e) => {
+                        if (!e.target.value) return;
+                        dispatch({ type: 'PAIR_PLAYERS', a: p.id, b: e.target.value });
+                        setPairingId(null);
+                      }}
+                    >
+                      <option value="">Always play with…</option>
+                      {candidates.map((o) => (
+                        <option key={o.id} value={o.id}>{o.name}</option>
+                      ))}
+                    </select>
+                    <button className="btn-ghost" onClick={() => setPairingId(null)}>Cancel</button>
+                  </span>
+                )}
               </li>
             );
           })}

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useStore, getNextBracket } from '../state.jsx';
-import { getQueueMode, pickRoundRobinFour, roundRobinHold } from '../util.js';
+import { getQueueMode, pickRoundRobinFour, roundRobinHold, fixedPartners } from '../util.js';
 
 const MODE_PILLS = { roundRobin: 'Round robin', single: 'Winners stay', brackets: 'W/L brackets' };
 
 function QueueList({ ids, players, nextIds = [] }) {
   if (ids.length === 0) return <div className="queue-list-empty">—</div>;
+  const partners = fixedPartners(players);
+  const nameOf = (id) => players.find((pl) => pl.id === id)?.name || '?';
   return (
     <ul className="queue-list">
       {ids.map((pid, i) => {
@@ -14,6 +16,11 @@ function QueueList({ ids, players, nextIds = [] }) {
         return (
           <li key={pid + '-' + i} className={isNext ? 'queue-up-next' : undefined}>
             {i + 1}. {p ? p.name : '?'}
+            {partners.has(pid) && (
+              <span className="pair-mark" title={`Always plays with ${nameOf(partners.get(pid))}`}>
+                🔗 {nameOf(partners.get(pid))}
+              </span>
+            )}
             {isNext && <span className="queue-up-next-tag">next</span>}
           </li>
         );
@@ -31,7 +38,7 @@ export default function QueuesCard() {
   // matchups, so mark exactly who is going on next.
   const roundRobinNext =
     mode === 'roundRobin' && state.started && !roundRobinHold(state)
-      ? pickRoundRobinFour(state.waiting, state.pairings) || []
+      ? pickRoundRobinFour(state.waiting, state.pairings, fixedPartners(state.players)) || []
       : [];
 
   // In bracket mode, always show which bracket is up next so the user can see

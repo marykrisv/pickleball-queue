@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../state.jsx';
-import { formatDuration, getQueueMode, roundRobinHold, parseScore, MAX_SCORE } from '../util.js';
+import { formatDuration, getQueueMode, roundRobinHold, parseScore, MAX_SCORE, fixedPartners } from '../util.js';
 
 const SOURCE_LABELS = {
   initial: 'Initial Round',
@@ -16,6 +16,11 @@ function PlayerOnCourt({ id }) {
   const { state } = useStore();
   const p = state.players.find((pl) => pl.id === id);
   if (!p) return <>?</>;
+  const partnerId = fixedPartners(state.players).get(id);
+  const partnerName = partnerId != null ? state.players.find((pl) => pl.id === partnerId)?.name : null;
+  const pairMark = partnerName ? (
+    <span className="pair-mark on-court" title={`Always plays with ${partnerName}`}>🔗</span>
+  ) : null;
   // Streaks only matter under winners-stay rules.
   const single = getQueueMode(state) === 'single';
   if (single && p.consecutiveWins >= 1) {
@@ -24,11 +29,17 @@ function PlayerOnCourt({ id }) {
     return (
       <>
         {p.name}
+        {pairMark}
         <span className="streak" title={tip}>{flames}</span>
       </>
     );
   }
-  return <>{p.name}</>;
+  return (
+    <>
+      {p.name}
+      {pairMark}
+    </>
+  );
 }
 
 function CourtCard({ idx }) {
