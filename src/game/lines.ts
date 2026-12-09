@@ -1,8 +1,9 @@
 // The lines players wait in: the waiting line and, under bracket rules, the
 // winners and losers queues.
 
-import type { AppState, Bracket, LineKey, PlayerId } from '../types';
+import type { AppState, Bracket, LineKey, Lines, PlayerId } from '../types';
 import { without } from '../util';
+import { fixedPartners, keepPairsTogether } from './fixedPairs';
 import { usesSingleLine } from './queueTypes';
 
 export const LINE_KEYS: readonly LineKey[] = ['waiting', 'winnersQueue', 'losersQueue'];
@@ -28,6 +29,32 @@ export function removeFromLines(state: AppState, ids: readonly PlayerId[]): AppS
     winnersQueue: without(state.winnersQueue, ids),
     losersQueue: without(state.losersQueue, ids),
   };
+}
+
+/**
+ * Stands fixed pairs together once the given players have joined the lines. A
+ * newcomer whose partner is in a different line moves to the partner's line,
+ * and each pair then stands at the place of whichever partner is further ahead.
+ */
+export function reunitePairs(state: AppState, newcomers: readonly PlayerId[]): AppState {
+  const partners = fixedPartners(state.players);
+  const lines: Lines = {
+    waiting: state.waiting,
+    winnersQueue: state.winnersQueue,
+    losersQueue: state.losersQueue,
+  };
+  const lineOf = (id: PlayerId) => LINE_KEYS.find((key) => lines[key].includes(id));
+
+  for (const id of newcomers) {
+    const partner = partners.get(id);
+    const from = lineOf(id);
+    const to = partner != null ? lineOf(partner) : undefined;
+    if (!from || !to || from === to) continue;
+    lines[from] = without(lines[from], [id]);
+    lines[to] = [...lines[to], id];
+  }
+  for (const key of LINE_KEYS) lines[key] = keepPairsTogether(lines[key], partners);
+  return { ...state, ...lines };
 }
 
 /**

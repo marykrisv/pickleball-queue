@@ -1,7 +1,9 @@
 // Fixed pairs: two players linked through `pairedWith` are always picked
-// together and always put on the same team.
+// together and always put on the same team. A pair can be made at any time; if
+// the two are apart when it is made, they join up as they come off the court.
 
-import type { Player, PlayerId } from '../types';
+import type { Court, Player, PlayerId } from '../types';
+import { playersOnCourts } from './courts';
 
 /** Player id -> their fixed partner's id. */
 export type Partners = ReadonlyMap<PlayerId, PlayerId>;
@@ -17,6 +19,19 @@ export function fixedPartners(players: readonly Player[]): Partners {
     }
   }
   return partners;
+}
+
+/**
+ * Players who are off the court while their fixed partner is still playing.
+ * They wait in line, and aren't picked for a game, until the partner joins them.
+ */
+export function waitingForPartner(partners: Partners, courts: readonly Court[]): Set<PlayerId> {
+  const onCourt = new Set(playersOnCourts(courts));
+  const waiting = new Set<PlayerId>();
+  for (const [id, partner] of partners) {
+    if (onCourt.has(partner) && !onCourt.has(id)) waiting.add(id);
+  }
+  return waiting;
 }
 
 /**

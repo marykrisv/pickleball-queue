@@ -1,4 +1,5 @@
 import { isPlaying } from '../game/courts';
+import { fixedPartners, waitingForPartner } from '../game/fixedPairs';
 import { getNextBracket } from '../game/lines';
 import { roundRobinHold } from '../game/roundRobin';
 import { useStore } from '../state/store';
@@ -25,7 +26,10 @@ interface NextUp {
 
 /** Who goes on the next free court. */
 function getNextUp(state: AppState): NextUp {
-  const waiting = state.waiting.length;
+  // Someone paired mid-game holds their place in line until their partner's game ends.
+  const held = waitingForPartner(fixedPartners(state.players), state.courts);
+  const waiting = state.waiting.filter((id) => !held.has(id)).length;
+  const heldInLine = state.waiting.length - waiting;
 
   if (roundRobinHold(state)) {
     return {
@@ -36,8 +40,9 @@ function getNextUp(state: AppState): NextUp {
 
   if (state.queueType !== 'brackets') {
     if (waiting >= 4) return { name: 'Waiting line', detail: `${waiting} in line`, autoFills: true };
-    if (waiting === 0) return { name: 'No one queued', detail: '' };
-    return { name: 'Waiting for more...', detail: `${waiting} in line — need 4` };
+    if (state.waiting.length === 0) return { name: 'No one queued', detail: '' };
+    const partnerNote = heldInLine > 0 ? `, ${heldInLine} more waiting for a partner` : '';
+    return { name: 'Waiting for more...', detail: `${waiting} in line — need 4${partnerNote}` };
   }
 
   if (waiting >= 4) return { name: 'Initial', detail: `${waiting} players waiting`, autoFills: true };

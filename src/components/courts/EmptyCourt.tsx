@@ -1,19 +1,26 @@
+import { fixedPartners, waitingForPartner } from '../../game/fixedPairs';
 import { usesSingleLine } from '../../game/queueTypes';
 import { roundRobinHold } from '../../game/roundRobin';
 import { useStore } from '../../state/store';
-import type { AppState, EmptyCourt as EmptyCourtType } from '../../types';
+import type { AppState, EmptyCourt as EmptyCourtType, PlayerId } from '../../types';
 import CourtHeader from './CourtHeader';
 
 /** Why the court is empty, or what it is waiting for. */
 function emptyCourtMessage(state: AppState): string {
-  const waiting = state.waiting.length;
-  const winners = state.winnersQueue.length;
-  const losers = state.losersQueue.length;
+  // Someone paired mid-game holds their place in line until their partner's game ends.
+  const held = waitingForPartner(fixedPartners(state.players), state.courts);
+  const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id)).length;
+  const waiting = ready(state.waiting);
+  const winners = ready(state.winnersQueue);
+  const losers = ready(state.losersQueue);
 
   if (roundRobinHold(state)) return 'Waiting for another court to finish so players can mix';
 
   if (usesSingleLine(state.queueType)) {
-    if (waiting === 0) return 'All players are on courts';
+    if (state.waiting.length === 0) return 'All players are on courts';
+    if (waiting < state.waiting.length && waiting < 4) {
+      return `Waiting for ${4 - waiting} more — ${state.waiting.length - waiting} in line waiting for a partner to finish`;
+    }
     if (waiting < 4) return `Waiting for ${4 - waiting} more — currently ${waiting} in line`;
     return 'Loading next game...';
   }

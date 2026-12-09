@@ -3,7 +3,7 @@
 import type { AppState, CourtSource, PlayerId } from '../types';
 import { replaceAt, shuffle } from '../util';
 import { isPlaying, playersOnCourts, startGame } from './courts';
-import { fixedPartners, keepPairsTogether, takeFromLine, type Partners } from './fixedPairs';
+import { fixedPartners, keepPairsTogether, takeFromLine, waitingForPartner } from './fixedPairs';
 import {
   bracketQueue,
   foldBracketsIntoWaiting,
@@ -45,13 +45,12 @@ function fillCourt(state: AppState, courtIdx: number): AppState | null {
   const court = state.courts[courtIdx];
   if (isPlaying(court)) return null;
 
-  const partners = fixedPartners(state.players);
-  const four = pickNextFour(state, partners);
+  const four = pickNextFour(state);
   if (!four) return null;
 
   const matchup =
     state.queueType === 'roundRobin'
-      ? mixedMatchup(four.players, state.pairings, partners)
+      ? mixedMatchup(four.players, state.pairings, fixedPartners(state.players))
       : freshMatchup(shuffle(four.players), state.players);
 
   return {
@@ -68,9 +67,16 @@ interface NextFour {
   flipsBracket?: boolean;
 }
 
-/** The next four players to go on a court, under the session's queue type. */
-function pickNextFour(state: AppState, partners: Partners): NextFour | null {
-  const { waiting } = state;
+/**
+ * The next four players to go on a court, under the session's queue type, or
+ * null if four aren't ready. Anyone whose fixed partner is still playing is
+ * passed over until the partner joins them.
+ */
+export function pickNextFour(state: AppState): NextFour | null {
+  const partners = fixedPartners(state.players);
+  const held = waitingForPartner(partners, state.courts);
+  const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id));
+  const waiting = ready(state.waiting);
 
   if (state.queueType === 'roundRobin') {
     if (roundRobinHold(state)) return null;
@@ -89,14 +95,14 @@ function pickNextFour(state: AppState, partners: Partners): NextFour | null {
 
   // Then the brackets take turns.
   const turn = state.nextBracket;
-  const fromTurn = takeFromLine(bracketQueue(state, turn), 4, partners);
+  const fromTurn = takeFromLine(ready(bracketQueue(state, turn)), 4, partners);
   if (fromTurn) return { players: fromTurn, source: turn, flipsBracket: true };
 
   // The bracket whose turn it is isn't ready: let the other one play so the
   // court doesn't sit idle. The turn doesn't pass, so it is tried first again
   // next time.
   const other = otherBracket(turn);
-  const fromOther = takeFromLine(bracketQueue(state, other), 4, partners);
+  const fromOther = takeFromLine(ready(bracketQueue(state, other)), 4, partners);
   return fromOther && { players: fromOther, source: other };
 }
 

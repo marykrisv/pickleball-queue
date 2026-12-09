@@ -1,6 +1,7 @@
 // Small building blocks shared by the action handlers.
 
 import { emptyCourt, playersOn } from '../game/courts';
+import { reunitePairs } from '../game/lines';
 import type { AppState, Court, PlayerId, Toast, UndoEntry } from '../types';
 
 const MAX_UNDO = 30;
@@ -27,17 +28,15 @@ export function undoStackWith(state: AppState, label: string): UndoEntry[] {
  */
 export function abandonGamesOf(state: AppState, ids: readonly PlayerId[]): AppState {
   const courts: Court[] = [];
-  let waiting = state.waiting;
+  const released: PlayerId[] = [];
   for (const court of state.courts) {
     const onCourt = playersOn(court);
     if (!onCourt.some((id) => ids.includes(id))) {
       courts.push(court);
       continue;
     }
-    for (const id of onCourt) {
-      if (!ids.includes(id)) waiting = [id, ...waiting];
-    }
+    released.unshift(...onCourt.filter((id) => !ids.includes(id)).reverse());
     courts.push(emptyCourt(court.id));
   }
-  return { ...state, courts, waiting };
+  return reunitePairs({ ...state, courts, waiting: [...released, ...state.waiting] }, released);
 }

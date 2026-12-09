@@ -3,7 +3,7 @@
 import { emptyCourt, MAX_COURTS, MIN_COURTS, resizeCourts, setupCourts } from '../../game/courts';
 import { autoFillCourts } from '../../game/fillCourts';
 import { fixedPartners, keepPairsTogether } from '../../game/fixedPairs';
-import { foldBracketsIntoWaiting } from '../../game/lines';
+import { foldBracketsIntoWaiting, reunitePairs } from '../../game/lines';
 import { MIN_PLAYERS_TO_START } from '../../game/players';
 import type { AppState } from '../../types';
 import { shuffle } from '../../util';
@@ -50,7 +50,7 @@ export function setNumCourts(state: AppState, { value }: ActionOf<'SET_NUM_COURT
       `${what} removed — ${displaced.length} players moved to the front of the line`
     );
   }
-  return autoFillCourts(foldBracketsIntoWaiting(resized));
+  return autoFillCourts(foldBracketsIntoWaiting(reunitePairs(resized, displaced)));
 }
 
 export function startGames(state: AppState): AppState {

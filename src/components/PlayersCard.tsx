@@ -16,6 +16,7 @@ export default function PlayersCard() {
   const [pickingPartnerFor, setPickingPartnerFor] = useState<PlayerId | null>(null);
 
   const partners = fixedPartners(players);
+  const isOnCourt = (id: PlayerId) => courtOf(state.courts, id) != null;
   const unpaired = players.filter((player) => !partners.has(player.id));
 
   const addPlayer = () => {
@@ -92,7 +93,7 @@ export default function PlayersCard() {
                 player={player}
                 partner={partnerId != null ? findPlayer(players, partnerId) : undefined}
                 pairCandidates={unpaired.filter((other) => other.id !== player.id)}
-                onCourt={courtOf(state.courts, player.id) != null}
+                midGame={isOnCourt(player.id) || (partnerId != null && isOnCourt(partnerId))}
                 pickerOpen={pickingPartnerFor === player.id}
                 onPickerToggle={(open) => setPickingPartnerFor(open ? player.id : null)}
               />

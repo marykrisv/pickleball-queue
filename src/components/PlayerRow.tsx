@@ -7,7 +7,8 @@ interface Props {
   partner: Player | undefined;
   /** The players they could be paired with. */
   pairCandidates: Player[];
-  onCourt: boolean;
+  /** True while they, or their fixed partner, are in a game (a pair rests together). */
+  midGame: boolean;
   pickerOpen: boolean;
   onPickerToggle: (open: boolean) => void;
 }
@@ -16,7 +17,7 @@ export default function PlayerRow({
   player,
   partner,
   pairCandidates,
-  onCourt,
+  midGame,
   pickerOpen,
   onPickerToggle,
 }: Props) {
@@ -24,7 +25,7 @@ export default function PlayerRow({
 
   let restTitle = 'Rest — remove from queue';
   if (player.resting) restTitle = 'Resume — add back to queue';
-  else if (onCourt) restTitle = "Can't rest mid-game — finish the court first";
+  else if (midGame) restTitle = "Can't rest mid-game — finish the court first";
 
   return (
     <li className={`player-row${player.resting ? ' player-resting' : ''}`}>
@@ -63,7 +64,7 @@ export default function PlayerRow({
         <button
           className="rest-toggle"
           onClick={() => dispatch({ type: 'TOGGLE_PLAYER_REST', id: player.id })}
-          disabled={!player.resting && onCourt}
+          disabled={!player.resting && midGame}
           title={restTitle}
         >
           {player.resting ? 'Resume' : 'Rest'}

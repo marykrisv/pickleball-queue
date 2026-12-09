@@ -2,10 +2,10 @@
 
 import { courtOf } from '../../game/courts';
 import { autoFillCourts } from '../../game/fillCourts';
-import { fixedPartners, keepPairsTogether } from '../../game/fixedPairs';
-import { foldBracketsIntoWaiting, LINE_KEYS, removeFromLines } from '../../game/lines';
+import { fixedPartners } from '../../game/fixedPairs';
+import { foldBracketsIntoWaiting, removeFromLines, reunitePairs } from '../../game/lines';
 import { createPlayer, findPlayer } from '../../game/players';
-import type { AppState, Lines, Player, PlayerId } from '../../types';
+import type { AppState, Player, PlayerId } from '../../types';
 import { plural } from '../../util';
 import type { ActionOf } from '../actions';
 import { abandonGamesOf, toast, undoStackWith, withToast } from '../helpers';
@@ -113,7 +113,11 @@ function resume(state: AppState, ids: PlayerId[], who: string, message: string):
   );
 }
 
-/** Links two players as a fixed pair and stands them together in line. */
+/**
+ * Links two players as a fixed pair. If they are standing in line they move
+ * together straight away; if either is mid-game apart from the other, the game
+ * carries on and they join up as they come off the court.
+ */
 export function pairPlayers(state: AppState, { a, b }: ActionOf<'PAIR_PLAYERS'>): AppState {
   const playerA = findPlayer(state.players, a);
   const playerB = findPlayer(state.players, b);
@@ -122,18 +126,23 @@ export function pairPlayers(state: AppState, { a, b }: ActionOf<'PAIR_PLAYERS'>)
   const problem = whyCantPair(state, playerA, playerB);
   if (problem) return withToast(state, problem);
 
-  const players = state.players.map((p) => {
-    if (p.id === a) return { ...p, pairedWith: b };
-    if (p.id === b) return { ...p, pairedWith: a };
-    return p;
-  });
-  return autoFillCourts({
+  const names = `${playerA.name} & ${playerB.name}`;
+  const paired: AppState = {
     ...state,
-    ...standTogether(state, a, b, players),
-    undoStack: undoStackWith(state, `pair ${playerA.name} & ${playerB.name}`),
-    players,
-    toast: toast(`${playerA.name} & ${playerB.name} will always play together`),
-  });
+    undoStack: undoStackWith(state, `pair ${names}`),
+    players: state.players.map((p) => {
+      if (p.id === a) return { ...p, pairedWith: b };
+      if (p.id === b) return { ...p, pairedWith: a };
+      return p;
+    }),
+    toast: toast(
+      apartMidGame(state, a, b)
+        ? `${names} will play together from their next game`
+        : `${names} will always play together`
+    ),
+  };
+  // If the two are in different lines, the second joins the first one's line.
+  return autoFillCourts(reunitePairs(paired, [b]));
 }
 
 /** The reason two players can't be paired right now, or null if they can. */
@@ -143,56 +152,29 @@ function whyCantPair(state: AppState, playerA: Player, playerB: Player): string 
   if (alreadyPaired) return `${alreadyPaired.name} is already in a fixed pair`;
 
   if (playerA.resting !== playerB.resting) return 'Resume or rest both players before pairing them';
-
-  // Mid-game they can only be paired if they're already partners on a court.
-  const courtA = courtOf(state.courts, playerA.id);
-  const courtB = courtOf(state.courts, playerB.id);
-  if (courtA || courtB) {
-    const areTeammates =
-      courtA != null &&
-      courtA === courtB &&
-      [courtA.teamA, courtA.teamB].some(
-        (team) => team.includes(playerA.id) && team.includes(playerB.id)
-      );
-    if (!areTeammates) return "Can't pair mid-game — wait until both are off the court";
-  }
   return null;
 }
 
-/**
- * The lines with a newly linked pair standing together. If the two are in
- * different lines, the second player joins the first one's line.
- */
-function standTogether(state: AppState, a: PlayerId, b: PlayerId, players: Player[]): Lines {
-  const lines: Lines = {
-    waiting: state.waiting,
-    winnersQueue: state.winnersQueue,
-    losersQueue: state.losersQueue,
-  };
-  const lineA = LINE_KEYS.find((key) => lines[key].includes(a));
-  const lineB = LINE_KEYS.find((key) => lines[key].includes(b));
-  if (lineA && lineB && lineA !== lineB) {
-    lines[lineB] = lines[lineB].filter((id) => id !== b);
-    lines[lineA] = [...lines[lineA], b];
-  }
-
-  const partners = fixedPartners(players);
-  for (const key of LINE_KEYS) lines[key] = keepPairsTogether(lines[key], partners);
-  return lines;
+/** True when at least one of the two is in a game and they aren't teammates in it. */
+function apartMidGame(state: AppState, a: PlayerId, b: PlayerId): boolean {
+  const court = courtOf(state.courts, a) ?? courtOf(state.courts, b);
+  if (!court) return false;
+  return ![court.teamA, court.teamB].some((team) => team.includes(a) && team.includes(b));
 }
 
+/** Unlinks a fixed pair. Either may have been waiting in line for the other, so courts refill. */
 export function unpairPlayer(state: AppState, { id }: ActionOf<'UNPAIR_PLAYER'>): AppState {
   const player = findPlayer(state.players, id);
   const partnerId = fixedPartners(state.players).get(id);
   const partner = partnerId != null ? findPlayer(state.players, partnerId) : undefined;
   if (!player || !partner) return state;
 
-  return {
+  return autoFillCourts({
     ...state,
     undoStack: undoStackWith(state, `unpair ${player.name} & ${partner.name}`),
     players: state.players.map((p) =>
       p.id === player.id || p.id === partner.id ? { ...p, pairedWith: null } : p
     ),
     toast: toast(`${player.name} & ${partner.name} are no longer a fixed pair`),
-  };
+  });
 }

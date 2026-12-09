@@ -1,10 +1,10 @@
-import { fixedPartners } from '../game/fixedPairs';
+import { pickNextFour } from '../game/fillCourts';
+import { fixedPartners, waitingForPartner } from '../game/fixedPairs';
 import { getNextBracket } from '../game/lines';
 import { playerName } from '../game/players';
 import { usesSingleLine } from '../game/queueTypes';
-import { pickRoundRobinFour, roundRobinHold } from '../game/roundRobin';
 import { useStore } from '../state/store';
-import type { AppState, Bracket, Player, PlayerId, QueueType } from '../types';
+import type { AppState, Bracket, PlayerId, QueueType } from '../types';
 
 const MODE_PILLS: Record<QueueType, string> = {
   roundRobin: 'Round robin',
@@ -17,8 +17,8 @@ const MODE_PILLS: Record<QueueType, string> = {
  * so work out exactly who is going on next.
  */
 function roundRobinNextUp(state: AppState): PlayerId[] {
-  if (state.queueType !== 'roundRobin' || !state.started || roundRobinHold(state)) return [];
-  return pickRoundRobinFour(state.waiting, state.pairings, fixedPartners(state.players)) ?? [];
+  if (state.queueType !== 'roundRobin' || !state.started) return [];
+  return pickNextFour(state)?.players ?? [];
 }
 
 export default function QueuesCard() {
@@ -49,7 +49,7 @@ export default function QueuesCard() {
             {singleLine ? 'Waiting Line' : 'Waiting'}{' '}
             <span className="count">{state.waiting.length}</span>
           </h3>
-          <QueueList ids={state.waiting} players={state.players} nextIds={roundRobinNextUp(state)} />
+          <QueueList ids={state.waiting} nextIds={roundRobinNextUp(state)} />
         </div>
       </div>
       <RestingList />
@@ -66,21 +66,23 @@ function BracketQueue({ bracket, isNext }: { bracket: Bracket; isNext: boolean }
         {bracket === 'winners' ? 'Winners' : 'Losers'} <span className="count">{ids.length}</span>
         {isNext && <span className="queue-next-badge">NEXT ▶</span>}
       </h3>
-      <QueueList ids={ids} players={state.players} />
+      <QueueList ids={ids} />
     </div>
   );
 }
 
 interface QueueListProps {
   ids: readonly PlayerId[];
-  players: readonly Player[];
   /** Players to mark as going on next. */
   nextIds?: readonly PlayerId[];
 }
 
-function QueueList({ ids, players, nextIds = [] }: QueueListProps) {
+function QueueList({ ids, nextIds = [] }: QueueListProps) {
+  const { players, courts } = useStore().state;
   if (ids.length === 0) return <div className="queue-list-empty">—</div>;
   const partners = fixedPartners(players);
+  // Paired mid-game: they hold their place until their partner's game ends.
+  const waitingForTheirPartner = waitingForPartner(partners, courts);
   return (
     <ul className="queue-list">
       {ids.map((id, i) => {
@@ -91,7 +93,8 @@ function QueueList({ ids, players, nextIds = [] }: QueueListProps) {
             {i + 1}. {playerName(players, id)}
             {partnerId != null && (
               <span className="pair-mark" title={`Always plays with ${playerName(players, partnerId)}`}>
-                🔗 {playerName(players, partnerId)}
+                🔗 {waitingForTheirPartner.has(id) && 'waiting for '}
+                {playerName(players, partnerId)}
               </span>
             )}
             {isNext && <span className="queue-up-next-tag">next</span>}
