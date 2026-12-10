@@ -1,55 +1,68 @@
 import { useState } from 'react';
-import { playersOnCourts } from '../../game/courts';
+import { isPlaying, playersOnCourts } from '../../game/courts';
+import { fixedPartners, takeFromLine } from '../../game/fixedPairs';
 import { useStore } from '../../state/store';
-import type { ActiveCourt, Matchup, PlayerId, Team, TeamSide } from '../../types';
+import type { AppState, Court, PlayerId, Team, TeamSide } from '../../types';
 import { replaceAt } from '../../util';
 import CourtHeader from './CourtHeader';
 
 interface Props {
-  court: ActiveCourt;
+  court: Court;
   courtIdx: number;
-  /** Called when the edit is saved or cancelled. */
+  /** Called when the choice is saved or cancelled. */
   onDone: () => void;
 }
 
-/** Swaps the players on a court for others who aren't on a court. */
+/** The four places on a court: team A's two, then team B's two. Empty until someone is chosen. */
+type Slots = (PlayerId | '')[];
+
+/**
+ * Chooses who plays on a court by hand: swaps players in a game in progress,
+ * or picks four to start a game on an empty court.
+ */
 export default function CourtEditor({ court, courtIdx, onDone }: Props) {
   const { state, dispatch } = useStore();
-  const [teams, setTeams] = useState<Matchup>({ teamA: court.teamA, teamB: court.teamB });
+  const playing = isPlaying(court);
+  const [slots, setSlots] = useState<Slots>(() =>
+    playing ? [...court.teamA, ...court.teamB] : firstFourInLine(state)
+  );
 
-  const chosen = [...teams.teamA, ...teams.teamB];
   const onOtherCourts = playersOnCourts(state.courts.filter((_, i) => i !== courtIdx));
 
   // A slot offers the player already in it, plus anyone who isn't in another
   // slot or on another court.
-  const optionsFor = (current: PlayerId) =>
+  const optionsFor = (current: PlayerId | '') =>
     state.players.filter(
       (player) =>
-        player.id === current || (!chosen.includes(player.id) && !onOtherCourts.includes(player.id))
+        player.id === current || (!slots.includes(player.id) && !onOtherCourts.includes(player.id))
     );
 
-  const setSlot = (side: TeamSide, slot: number, id: PlayerId) => {
-    const key = side === 'A' ? 'teamA' : 'teamB';
-    setTeams({ ...teams, [key]: replaceAt(teams[key], slot, id) as Team });
-  };
-
+  const complete = slots.every((id) => id !== '');
   const save = () => {
-    dispatch({ type: 'EDIT_COURT_PLAYERS', courtIdx, teamA: teams.teamA, teamB: teams.teamB });
+    if (!complete) return;
+    const teamA = slots.slice(0, 2) as Team;
+    const teamB = slots.slice(2) as Team;
+    dispatch({ type: playing ? 'EDIT_COURT_PLAYERS' : 'FILL_COURT', courtIdx, teamA, teamB });
     onDone();
   };
 
-  const teamSlots = (side: TeamSide, team: Team) => (
+  const teamSlots = (side: TeamSide, places: number[]) => (
     <div className="court-edit-team">
       <div className="team-label">Team {side}</div>
-      {team.map((id, slot) => (
+      {places.map((slot) => (
         <select
           key={slot}
           className="court-edit-select"
-          value={id}
-          onChange={(e) => setSlot(side, slot, e.target.value)}
+          aria-label={`Court ${court.id} Team ${side} player ${(slot % 2) + 1}`}
+          value={slots[slot]}
+          onChange={(e) => setSlots(replaceAt(slots, slot, e.target.value))}
         >
-          {optionsFor(id).map((player) => (
-            <option key={player.id} value={player.id}>{player.name}</option>
+          {slots[slot] === '' && <option value="">Choose player…</option>}
+          {optionsFor(slots[slot]).map((player) => (
+            <option key={player.id} value={player.id}>
+              {player.name}
+              {player.resting ? ' (resting)' : ''}
+            </option>
           ))}
         </select>
       ))}
@@ -58,16 +71,41 @@ export default function CourtEditor({ court, courtIdx, onDone }: Props) {
 
   return (
     <div className="court court-editing">
-      <CourtHeader title={`Court ${court.id} — Edit Players`} source={court.source} />
+      <CourtHeader
+        title={`Court ${court.id} — ${playing ? 'Edit Players' : 'Pick Players'}`}
+        source={playing ? court.source : null}
+      />
       <div className="court-edit-teams">
-        {teamSlots('A', teams.teamA)}
+        {teamSlots('A', [0, 1])}
         <div className="court-edit-vs">VS</div>
-        {teamSlots('B', teams.teamB)}
+        {teamSlots('B', [2, 3])}
       </div>
       <div className="court-edit-actions">
         <button className="btn btn-ghost" onClick={onDone}>Cancel</button>
-        <button className="btn btn-primary" onClick={save}>Save</button>
+        <button className="btn btn-primary" onClick={save} disabled={!complete}>
+          {playing ? 'Save' : 'Start Game'}
+        </button>
       </div>
     </div>
   );
+}
+
+/**
+ * A starting suggestion for an empty court: the first four in line, with any
+ * fixed pair kept whole and on one team. Places are left empty if fewer than
+ * four are in line.
+ */
+function firstFourInLine(state: AppState): Slots {
+  const partners = fixedPartners(state.players);
+  const line = [...state.waiting, ...state.winnersQueue, ...state.losersQueue];
+  const four = takeFromLine(line, 4, partners) ?? line.slice(0, 4);
+
+  const inPair = (id: PlayerId) => {
+    const partner = partners.get(id);
+    return partner != null && four.includes(partner);
+  };
+  // Pairs first, so partners sit side by side on the same team.
+  const seated: Slots = [...four.filter(inPair), ...four.filter((id) => !inPair(id))];
+  while (seated.length < 4) seated.push('');
+  return seated;
 }

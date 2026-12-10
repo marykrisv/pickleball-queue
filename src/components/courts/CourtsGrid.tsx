@@ -15,7 +15,7 @@ export default function CourtsGrid() {
           // Keyed by game, so each new game starts with empty score boxes.
           <ActiveCourt key={`${courtIdx}-${court.startTime}`} court={court} courtIdx={courtIdx} />
         ) : (
-          <EmptyCourt key={courtIdx} court={court} />
+          <EmptyCourt key={courtIdx} court={court} courtIdx={courtIdx} />
         )
       )}
     </div>

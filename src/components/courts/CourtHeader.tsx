@@ -9,6 +9,7 @@ const SOURCE_LABELS: Record<CourtSource, string> = {
   continued: 'Winners Stay',
   'round-robin': 'Round Robin',
   mixed: 'Mixed Brackets',
+  manual: 'Picked by Hand',
 };
 
 interface Props {

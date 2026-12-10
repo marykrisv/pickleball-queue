@@ -19,9 +19,14 @@ import { freshMatchup } from './teams';
 export function autoFillCourts(state: AppState): AppState {
   if (!state.started) return state;
 
+  // Round robin starts a round's games together, so who is waiting for the
+  // round is settled once, before any court is filled. Checking again after the
+  // first court fills would make everyone else wait for that new game.
+  const forRound = waitingForRound(state);
+
   let next = moveStragglersToBracket(state);
   for (;;) {
-    const filled = fillEmptyCourts(next);
+    const filled = fillEmptyCourts(next, forRound);
     // Filling a court can leave stragglers behind, and moving them can make
     // another court fillable, so repeat until neither changes anything.
     const moved = filled === next ? moveStragglersToBracket(next) : filled;
@@ -32,20 +37,24 @@ export function autoFillCourts(state: AppState): AppState {
 }
 
 /** One pass over the courts, filling each empty one if four players are ready. */
-function fillEmptyCourts(state: AppState): AppState {
+function fillEmptyCourts(state: AppState, forRound: ReadonlySet<PlayerId>): AppState {
   let next = state;
   for (let courtIdx = 0; courtIdx < next.courts.length; courtIdx++) {
-    next = fillCourt(next, courtIdx) ?? next;
+    next = fillCourt(next, courtIdx, forRound) ?? next;
   }
   return next;
 }
 
 /** The state with a new game on the given court, or null if it can't be filled. */
-function fillCourt(state: AppState, courtIdx: number): AppState | null {
+function fillCourt(
+  state: AppState,
+  courtIdx: number,
+  forRound: ReadonlySet<PlayerId>
+): AppState | null {
   const court = state.courts[courtIdx];
   if (isPlaying(court)) return null;
 
-  const four = pickNextFour(state);
+  const four = pickNextFour(state, forRound);
   if (!four) return null;
 
   const matchup =
@@ -72,9 +81,12 @@ interface NextFour {
  * still playing and, in round robin, those waiting for the round to finish.
  * A fixed pair waits together.
  */
-export function heldInLine(state: AppState): Set<PlayerId> {
+export function heldInLine(
+  state: AppState,
+  forRound: ReadonlySet<PlayerId> = waitingForRound(state)
+): Set<PlayerId> {
   const partners = fixedPartners(state.players);
-  const held = new Set([...waitingForPartner(partners, state.courts), ...waitingForRound(state)]);
+  const held = new Set([...waitingForPartner(partners, state.courts), ...forRound]);
   for (const id of [...held]) {
     const partner = partners.get(id);
     if (partner != null) held.add(partner);
@@ -86,9 +98,12 @@ export function heldInLine(state: AppState): Set<PlayerId> {
  * The next four players to go on a court, under the session's queue type, or
  * null if four aren't ready. Players who are held in line are passed over.
  */
-export function pickNextFour(state: AppState): NextFour | null {
+export function pickNextFour(
+  state: AppState,
+  forRound: ReadonlySet<PlayerId> = waitingForRound(state)
+): NextFour | null {
   const partners = fixedPartners(state.players);
-  const held = heldInLine(state);
+  const held = heldInLine(state, forRound);
   const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id));
   const waiting = ready(state.waiting);
 

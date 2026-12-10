@@ -1,15 +1,15 @@
-// Finishing games and editing who is on a court.
+// Finishing games and choosing who is on a court.
 
-import { emptyCourt, isPlaying, startGame } from '../../game/courts';
+import { emptyCourt, isPlaying, playersOnCourts, startGame } from '../../game/courts';
 import { autoFillCourts } from '../../game/fillCourts';
-import { fixedPartners, waitingForPartner } from '../../game/fixedPairs';
+import { fixedPartners, waitingForPartner, type Partners } from '../../game/fixedPairs';
 import { removeFromLines, reunitePairs } from '../../game/lines';
 import { findPlayer, playerName } from '../../game/players';
 import { applyResult, gameRecord } from '../../game/results';
 import { recordPairings } from '../../game/roundRobin';
 import { isScore } from '../../game/scores';
 import { planWinnersStayGame, STREAK_LIMIT } from '../../game/winnersStay';
-import type { ActiveCourt, AppState, Court, Matchup, PlayerId, Team } from '../../types';
+import type { ActiveCourt, AppState, Court, Matchup, Player, PlayerId, Team } from '../../types';
 import { replaceAt, without } from '../../util';
 import type { ActionOf } from '../actions';
 import { undoStackWith, withToast } from '../helpers';
@@ -155,32 +155,74 @@ export function editCourtPlayers(
   // without the other on their team. Two who were paired mid-game while apart
   // can stay as they are until this game ends.
   const partners = fixedPartners(state.players);
-  const apartFromPartner = (id: PlayerId, teams: Matchup) => {
-    const partnerId = partners.get(id);
-    const team = teams.teamA.includes(id) ? teams.teamA : teams.teamB;
-    return partnerId != null && !team.includes(partnerId);
-  };
   const separated = after.find(
     (id) =>
-      apartFromPartner(id, { teamA, teamB }) &&
-      !(before.includes(id) && apartFromPartner(id, court))
+      apartFromPartner(partners, id, { teamA, teamB }) &&
+      !(before.includes(id) && apartFromPartner(partners, id, court))
   );
-  if (separated != null) {
-    const partnerId = partners.get(separated)!;
-    const names = `${playerName(state.players, separated)} & ${playerName(state.players, partnerId)}`;
-    return withToast(state, `${names} are a fixed pair — keep them on the same team`);
-  }
+  if (separated != null) return withToast(state, keepTogetherMessage(state, partners, separated));
   const takenOff = without(before, after);
   const putOn = without(after, before);
 
   const next = removeFromLines(state, putOn);
-  return reunitePairs(
+  const edited = reunitePairs(
     {
       ...next,
+      players: backFromRest(next.players, putOn),
       undoStack: undoStackWith(state, `Edit Court ${court.id} players`),
       waiting: [...takenOff, ...next.waiting],
       courts: replaceAt(state.courts, courtIdx, { ...court, teamA, teamB }),
     },
     takenOff
   );
+  // Swapping people changes who is ready in line, so an empty court may now be fillable.
+  return autoFillCourts(edited);
+}
+
+/**
+ * Starts a game on an empty court with four players picked by hand, whatever
+ * the queue says: a way out when a court is waiting and you'd rather play.
+ */
+export function fillCourtByHand(
+  state: AppState,
+  { courtIdx, teamA, teamB }: ActionOf<'FILL_COURT'>
+): AppState {
+  const court = state.courts[courtIdx];
+  if (!court || isPlaying(court)) return state;
+
+  const four = [...teamA, ...teamB];
+  const onCourts = playersOnCourts(state.courts);
+  const allFree =
+    new Set(four).size === 4 &&
+    four.every((id) => findPlayer(state.players, id) && !onCourts.includes(id));
+  if (!allFree) return withToast(state, "Pick four different players who aren't on a court");
+
+  const partners = fixedPartners(state.players);
+  const separated = four.find((id) => apartFromPartner(partners, id, { teamA, teamB }));
+  if (separated != null) return withToast(state, keepTogetherMessage(state, partners, separated));
+
+  const next = removeFromLines(state, four);
+  return autoFillCourts({
+    ...next,
+    undoStack: undoStackWith(state, `pick Court ${court.id} players`),
+    players: backFromRest(next.players, four),
+    courts: replaceAt(state.courts, courtIdx, startGame(court, { teamA, teamB }, 'manual')),
+  });
+}
+
+/** True when the player has a fixed partner who isn't on their team in this matchup. */
+function apartFromPartner(partners: Partners, id: PlayerId, teams: Matchup): boolean {
+  const partnerId = partners.get(id);
+  const team = teams.teamA.includes(id) ? teams.teamA : teams.teamB;
+  return partnerId != null && !team.includes(partnerId);
+}
+
+function keepTogetherMessage(state: AppState, partners: Partners, id: PlayerId): string {
+  const names = `${playerName(state.players, id)} & ${playerName(state.players, partners.get(id)!)}`;
+  return `${names} are a fixed pair — keep them on the same team`;
+}
+
+/** Anyone put on a court from the resting list is playing again. */
+function backFromRest(players: readonly Player[], putOn: readonly PlayerId[]): Player[] {
+  return players.map((p) => (putOn.includes(p.id) && p.resting ? { ...p, resting: false } : p));
 }

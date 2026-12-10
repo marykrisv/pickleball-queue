@@ -1,6 +1,6 @@
 import type { AppState } from '../types';
 import type { Action } from './actions';
-import { editCourtPlayers, recordWin } from './handlers/games';
+import { editCourtPlayers, fillCourtByHand, recordWin } from './handlers/games';
 import {
   addPlayer,
   bulkAddPlayers,
@@ -48,6 +48,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return recordWin(state, action);
     case 'EDIT_COURT_PLAYERS':
       return editCourtPlayers(state, action);
+    case 'FILL_COURT':
+      return fillCourtByHand(state, action);
 
     case 'SET_SESSION_NAME':
       return { ...state, sessionName: action.value };

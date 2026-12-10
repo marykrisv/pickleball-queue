@@ -45,7 +45,8 @@ export type CourtSource =
   | 'losers'
   | 'continued'
   | 'round-robin'
-  | 'mixed';
+  | 'mixed'
+  | 'manual';
 
 export interface EmptyCourt {
   id: number;

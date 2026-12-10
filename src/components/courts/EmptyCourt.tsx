@@ -1,8 +1,11 @@
+import { useState } from 'react';
+import { playersOnCourts } from '../../game/courts';
 import { heldInLine } from '../../game/fillCourts';
 import { usesSingleLine } from '../../game/queueTypes';
 import { waitingForRound } from '../../game/roundRobin';
 import { useStore } from '../../state/store';
 import type { AppState, EmptyCourt as EmptyCourtType, PlayerId } from '../../types';
+import CourtEditor from './CourtEditor';
 import CourtHeader from './CourtHeader';
 
 /** Why the court is empty, or what it is waiting for. */
@@ -33,11 +36,38 @@ function emptyCourtMessage(state: AppState): string {
   return `Waiting for next bracket — W:${winners}, L:${losers}`;
 }
 
-export default function EmptyCourt({ court }: { court: EmptyCourtType }) {
+interface Props {
+  court: EmptyCourtType;
+  courtIdx: number;
+}
+
+/** A court with no game on it: why it is waiting, and a way to pick its players by hand. */
+export default function EmptyCourt({ court, courtIdx }: Props) {
   const { state } = useStore();
+  const [picking, setPicking] = useState(false);
+
+  if (picking) {
+    return <CourtEditor court={court} courtIdx={courtIdx} onDone={() => setPicking(false)} />;
+  }
+
+  const offCourt = state.players.length - playersOnCourts(state.courts).length;
   return (
     <div className="court empty">
-      <CourtHeader title={`Court ${court.id}`} source={null} />
+      <CourtHeader title={`Court ${court.id}`} source={null}>
+        <button
+          type="button"
+          className="btn btn-ghost court-edit-btn"
+          onClick={() => setPicking(true)}
+          disabled={offCourt < 4}
+          title={
+            offCourt < 4
+              ? "Needs four players who aren't on a court"
+              : 'Choose four players yourself and start a game here'
+          }
+        >
+          Pick players
+        </button>
+      </CourtHeader>
       <div className="court-empty-msg">{emptyCourtMessage(state)}</div>
     </div>
   );

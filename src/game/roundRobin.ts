@@ -34,33 +34,17 @@ export function recordPairings(pairings: Pairings, teamA: Team, teamB: Team): Pa
 }
 
 /**
- * Round robin is played in rounds. Players who come off a court wait until
- * every game that was under way at that moment has finished, so the next games
+ * Round robin is played in rounds: while any court is still playing, nobody who
+ * has already played goes on. Once the last court finishes, the next games
  * start together and the players from different courts are mixed. Returns the
- * players in line who are still waiting for those games.
+ * players in line who are waiting for the round to finish.
+ *
+ * People who haven't played yet (late arrivals) aren't part of the round, so
+ * four of them can start on a free court straight away.
  */
 export function waitingForRound(state: AppState): Set<PlayerId> {
-  const waiting = new Set<PlayerId>();
-  if (state.queueType !== 'roundRobin') return waiting;
-
-  const gamesInProgress = state.courts.filter(isPlaying);
-  if (gamesInProgress.length === 0) return waiting;
-  const earliestStart = Math.min(...gamesInProgress.map((court) => court.startTime ?? 0));
-
-  for (const id of state.waiting) {
-    const cameOffAt = lastGameEnd(state, id);
-    if (cameOffAt != null && earliestStart < cameOffAt) waiting.add(id);
-  }
-  return waiting;
-}
-
-/** When the player's last game this round finished (ms since epoch), or null if they haven't played. */
-function lastGameEnd(state: AppState, id: PlayerId): number | null {
-  const gameNumber = state.lastGameOf[id];
-  if (gameNumber == null) return null;
-  // History is newest first; game numbers count up from 1.
-  const game = state.history[state.history.length - gameNumber];
-  return game ? new Date(game.time).getTime() : null;
+  if (state.queueType !== 'roundRobin' || !state.courts.some(isPlaying)) return new Set();
+  return new Set(state.waiting.filter((id) => state.lastGameOf[id] != null));
 }
 
 /**

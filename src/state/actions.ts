@@ -22,6 +22,7 @@ export type Action =
       scoreB?: number | null;
     }
   | { type: 'EDIT_COURT_PLAYERS'; courtIdx: number; teamA: Team; teamB: Team }
+  | { type: 'FILL_COURT'; courtIdx: number; teamA: Team; teamB: Team }
   // Session
   | { type: 'SET_SESSION_NAME'; value: string }
   | { type: 'SET_SESSION_DATE'; value: string }
