@@ -1,6 +1,7 @@
 // Fixed pairs: two players linked through `pairedWith` are always picked
 // together and always put on the same team. A pair can be made at any time; if
 // the two are apart when it is made, they join up as they come off the court.
+// A pair ends when either player rests or is removed.
 
 import type { Court, Player, PlayerId } from '../types';
 import { playersOnCourts } from './courts';

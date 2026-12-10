@@ -34,7 +34,7 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
 ## Features
 
 - Add players individually or in bulk
-- Fixed pairs: link two players so they are always picked together and always on the same team. Pair or unpair at any time, including mid-game — two paired while apart finish the game they are in, then join up
+- Fixed pairs: link two players so they are always picked together and always on the same team. Pair or unpair at any time, including mid-game — two paired while apart finish the game they are in, then join up. If one of a pair rests, the pair is unpaired so the other keeps playing
 - Configurable number of courts
 - Three queue types, picked under Settings → Queue type and switchable mid-session:
   - **Winners stay & split** — one line; winners stay on and split, out after a 2-game streak

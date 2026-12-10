@@ -7,8 +7,8 @@ interface Props {
   partner: Player | undefined;
   /** The players they could be paired with. */
   pairCandidates: Player[];
-  /** True while they, or their fixed partner, are in a game (a pair rests together). */
-  midGame: boolean;
+  /** True while they are in a game. */
+  onCourt: boolean;
   pickerOpen: boolean;
   onPickerToggle: (open: boolean) => void;
 }
@@ -17,7 +17,7 @@ export default function PlayerRow({
   player,
   partner,
   pairCandidates,
-  midGame,
+  onCourt,
   pickerOpen,
   onPickerToggle,
 }: Props) {
@@ -25,7 +25,11 @@ export default function PlayerRow({
 
   let restTitle = 'Rest — remove from queue';
   if (player.resting) restTitle = 'Resume — add back to queue';
-  else if (midGame) restTitle = "Can't rest mid-game — finish the court first";
+  else if (onCourt) restTitle = "Can't rest mid-game — finish the court first";
+  else if (partner) restTitle = `Rest — remove from queue and unpair from ${partner.name}`;
+
+  let pairTitle = 'Pair with another player so they always play together';
+  if (player.resting) pairTitle = "Resume before pairing — a resting player can't be in a pair";
 
   return (
     <li className={`player-row${player.resting ? ' player-resting' : ''}`}>
@@ -55,8 +59,8 @@ export default function PlayerRow({
           <button
             className="pair-toggle"
             onClick={() => onPickerToggle(!pickerOpen)}
-            disabled={pairCandidates.length === 0}
-            title="Pair with another player so they always play together"
+            disabled={player.resting || pairCandidates.length === 0}
+            title={pairTitle}
           >
             Pair
           </button>
@@ -64,7 +68,7 @@ export default function PlayerRow({
         <button
           className="rest-toggle"
           onClick={() => dispatch({ type: 'TOGGLE_PLAYER_REST', id: player.id })}
-          disabled={!player.resting && midGame}
+          disabled={!player.resting && onCourt}
           title={restTitle}
         >
           {player.resting ? 'Resume' : 'Rest'}

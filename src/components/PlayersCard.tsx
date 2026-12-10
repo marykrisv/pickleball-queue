@@ -17,7 +17,8 @@ export default function PlayersCard() {
 
   const partners = fixedPartners(players);
   const isOnCourt = (id: PlayerId) => courtOf(state.courts, id) != null;
-  const unpaired = players.filter((player) => !partners.has(player.id));
+  // Resting players can't be paired: sitting out ends a pair.
+  const canBePaired = players.filter((player) => !partners.has(player.id) && !player.resting);
 
   const addPlayer = () => {
     if (!name.trim()) return;
@@ -92,8 +93,8 @@ export default function PlayersCard() {
                 key={player.id}
                 player={player}
                 partner={partnerId != null ? findPlayer(players, partnerId) : undefined}
-                pairCandidates={unpaired.filter((other) => other.id !== player.id)}
-                midGame={isOnCourt(player.id) || (partnerId != null && isOnCourt(partnerId))}
+                pairCandidates={canBePaired.filter((other) => other.id !== player.id)}
+                onCourt={isOnCourt(player.id)}
                 pickerOpen={pickingPartnerFor === player.id}
                 onPickerToggle={(open) => setPickingPartnerFor(open ? player.id : null)}
               />

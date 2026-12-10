@@ -61,56 +61,64 @@ export function removePlayer(state: AppState, { id }: ActionOf<'REMOVE_PLAYER'>)
     foldBracketsIntoWaiting({
       ...next,
       undoStack: undoStackWith(state, `remove ${name}`),
-      players: next.players
-        .filter((p) => p.id !== id)
-        .map((p) => (p.pairedWith === id ? { ...p, pairedWith: null } : p)),
+      players: unlinked(next.players, id).filter((p) => p.id !== id),
     })
   );
 }
 
-/** Rests a player, or brings them back. A fixed pair rests and resumes together. */
+/**
+ * Rests a player, or brings them back. Sitting out ends their fixed pair, so
+ * the partner carries on playing as a single.
+ */
 export function togglePlayerRest(state: AppState, { id }: ActionOf<'TOGGLE_PLAYER_REST'>): AppState {
   const player = findPlayer(state.players, id);
   if (!player) return state;
-
-  const partnerId = fixedPartners(state.players).get(id);
-  const partner = partnerId != null ? findPlayer(state.players, partnerId) : undefined;
-  const ids = partner ? [id, partner.id] : [id];
-  const who = partner ? `${player.name} & ${partner.name}` : player.name;
-  const verb = partner ? 'are' : 'is';
-
-  return player.resting
-    ? resume(state, ids, who, `${who} ${verb} back in the queue`)
-    : rest(state, ids, who, `${who} ${verb} resting`);
+  return player.resting ? resume(state, player) : rest(state, player);
 }
 
-function rest(state: AppState, ids: PlayerId[], who: string, message: string): AppState {
-  const next = removeFromLines(abandonGamesOf(state, ids), ids);
+function rest(state: AppState, player: Player): AppState {
+  const partnerId = fixedPartners(state.players).get(player.id);
+  const partner = partnerId != null ? findPlayer(state.players, partnerId) : undefined;
+
+  const unpaired = { ...state, players: unlinked(state.players, player.id) };
+  const next = removeFromLines(abandonGamesOf(unpaired, [player.id]), [player.id]);
   return autoFillCourts(
     foldBracketsIntoWaiting({
       ...next,
-      undoStack: undoStackWith(state, `rest ${who}`),
+      undoStack: undoStackWith(state, `rest ${player.name}`),
       // A rest breaks a win streak.
       players: next.players.map((p) =>
-        ids.includes(p.id) ? { ...p, resting: true, consecutiveWins: 0 } : p
+        p.id === player.id ? { ...p, resting: true, consecutiveWins: 0 } : p
       ),
-      toast: toast(message),
+      toast: toast(
+        partner
+          ? `${player.name} is resting — no longer paired with ${partner.name}`
+          : `${player.name} is resting`
+      ),
     })
   );
 }
 
-function resume(state: AppState, ids: PlayerId[], who: string, message: string): AppState {
-  const next = removeFromLines(state, ids);
+function resume(state: AppState, player: Player): AppState {
+  const next = removeFromLines(state, [player.id]);
   return autoFillCourts(
     foldBracketsIntoWaiting({
       ...next,
-      undoStack: undoStackWith(state, `resume ${who}`),
-      players: next.players.map((p) => (ids.includes(p.id) ? { ...p, resting: false } : p)),
+      undoStack: undoStackWith(state, `resume ${player.name}`),
+      // A resting player is never in a pair; this clears one left by an older saved session.
+      players: unlinked(next.players, player.id).map((p) =>
+        p.id === player.id ? { ...p, resting: false } : p
+      ),
       // They rejoin at the back of the line.
-      waiting: [...next.waiting, ...ids],
-      toast: toast(message),
+      waiting: [...next.waiting, player.id],
+      toast: toast(`${player.name} is back in the queue`),
     })
   );
+}
+
+/** The players with any fixed pair that includes `id` dissolved. */
+function unlinked(players: readonly Player[], id: PlayerId): Player[] {
+  return players.map((p) => (p.id === id || p.pairedWith === id ? { ...p, pairedWith: null } : p));
 }
 
 /**
@@ -151,7 +159,8 @@ function whyCantPair(state: AppState, playerA: Player, playerB: Player): string 
   const alreadyPaired = [playerA, playerB].find((p) => partners.has(p.id));
   if (alreadyPaired) return `${alreadyPaired.name} is already in a fixed pair`;
 
-  if (playerA.resting !== playerB.resting) return 'Resume or rest both players before pairing them';
+  const resting = [playerA, playerB].find((p) => p.resting);
+  if (resting) return `Resume ${resting.name} before pairing them`;
   return null;
 }
 
@@ -172,9 +181,7 @@ export function unpairPlayer(state: AppState, { id }: ActionOf<'UNPAIR_PLAYER'>)
   return autoFillCourts({
     ...state,
     undoStack: undoStackWith(state, `unpair ${player.name} & ${partner.name}`),
-    players: state.players.map((p) =>
-      p.id === player.id || p.id === partner.id ? { ...p, pairedWith: null } : p
-    ),
+    players: unlinked(state.players, player.id),
     toast: toast(`${player.name} & ${partner.name} are no longer a fixed pair`),
   });
 }
