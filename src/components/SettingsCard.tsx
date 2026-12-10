@@ -17,7 +17,7 @@ const QUEUE_TYPE_INFO: Record<QueueType, { label: string; hint: string }> = {
   },
   roundRobin: {
     label: 'Round robin',
-    hint: 'Everyone comes off after each game and rejoins the back of the line. Partners and opponents are mixed so you play with different people.',
+    hint: 'Everyone comes off after each game and waits for the other courts to finish. Then new games start together, with partners and opponents mixed so you play with different people.',
   },
 };
 

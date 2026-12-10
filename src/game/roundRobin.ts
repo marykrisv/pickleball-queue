@@ -1,5 +1,6 @@
-// Round robin: everyone comes off after each game, and the next four and their
-// teams are chosen so people play with and against different players.
+// Round robin: everyone comes off after each game, the courts finish the round
+// before new games start, and the next fours and their teams are chosen so
+// people play with and against different players.
 
 import type { AppState, Matchup, Pairings, PairStats, PlayerId, Team } from '../types';
 import { lowestBy, pickRandom } from '../util';
@@ -33,18 +34,33 @@ export function recordPairings(pairings: Pairings, teamA: Team, teamB: Team): Pa
 }
 
 /**
- * True when the only people in line are a foursome that just came off a court
- * together while another court is still playing. Putting them straight back on
- * would mean the same four play each other all session, so the court waits for
- * the next game to finish and the two groups are mixed.
+ * Round robin is played in rounds. Players who come off a court wait until
+ * every game that was under way at that moment has finished, so the next games
+ * start together and the players from different courts are mixed. Returns the
+ * players in line who are still waiting for those games.
  */
-export function roundRobinHold(state: AppState): boolean {
-  if (state.queueType !== 'roundRobin') return false;
-  const { waiting, lastGameOf } = state;
-  if (waiting.length !== 4) return false;
-  const lastGame = lastGameOf[waiting[0]];
-  const playedTogether = lastGame != null && waiting.every((id) => lastGameOf[id] === lastGame);
-  return playedTogether && state.courts.some(isPlaying);
+export function waitingForRound(state: AppState): Set<PlayerId> {
+  const waiting = new Set<PlayerId>();
+  if (state.queueType !== 'roundRobin') return waiting;
+
+  const gamesInProgress = state.courts.filter(isPlaying);
+  if (gamesInProgress.length === 0) return waiting;
+  const earliestStart = Math.min(...gamesInProgress.map((court) => court.startTime ?? 0));
+
+  for (const id of state.waiting) {
+    const cameOffAt = lastGameEnd(state, id);
+    if (cameOffAt != null && earliestStart < cameOffAt) waiting.add(id);
+  }
+  return waiting;
+}
+
+/** When the player's last game this round finished (ms since epoch), or null if they haven't played. */
+function lastGameEnd(state: AppState, id: PlayerId): number | null {
+  const gameNumber = state.lastGameOf[id];
+  if (gameNumber == null) return null;
+  // History is newest first; game numbers count up from 1.
+  const game = state.history[state.history.length - gameNumber];
+  return game ? new Date(game.time).getTime() : null;
 }
 
 /**

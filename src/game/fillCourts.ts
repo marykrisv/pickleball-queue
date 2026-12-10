@@ -12,7 +12,7 @@ import {
   removeFromLines,
 } from './lines';
 import { usesSingleLine } from './queueTypes';
-import { mixedMatchup, pickRoundRobinFour, roundRobinHold } from './roundRobin';
+import { mixedMatchup, pickRoundRobinFour, waitingForRound } from './roundRobin';
 import { freshMatchup } from './teams';
 
 /** Fills every empty court that can be filled. Call after anything that changes who is in line. */
@@ -68,18 +68,31 @@ interface NextFour {
 }
 
 /**
+ * Players in line who can't go on a court yet: those whose fixed partner is
+ * still playing and, in round robin, those waiting for the round to finish.
+ * A fixed pair waits together.
+ */
+export function heldInLine(state: AppState): Set<PlayerId> {
+  const partners = fixedPartners(state.players);
+  const held = new Set([...waitingForPartner(partners, state.courts), ...waitingForRound(state)]);
+  for (const id of [...held]) {
+    const partner = partners.get(id);
+    if (partner != null) held.add(partner);
+  }
+  return held;
+}
+
+/**
  * The next four players to go on a court, under the session's queue type, or
- * null if four aren't ready. Anyone whose fixed partner is still playing is
- * passed over until the partner joins them.
+ * null if four aren't ready. Players who are held in line are passed over.
  */
 export function pickNextFour(state: AppState): NextFour | null {
   const partners = fixedPartners(state.players);
-  const held = waitingForPartner(partners, state.courts);
+  const held = heldInLine(state);
   const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id));
   const waiting = ready(state.waiting);
 
   if (state.queueType === 'roundRobin') {
-    if (roundRobinHold(state)) return null;
     const players = pickRoundRobinFour(waiting, state.pairings, partners);
     return players && { players, source: 'round-robin' };
   }
