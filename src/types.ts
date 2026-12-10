@@ -14,6 +14,8 @@ export interface Player {
   /** Their partner in their last game, so the next game can avoid a repeat. */
   lastPartner: PlayerId | null;
   resting: boolean;
+  /** How many round robin rounds they have sat out. */
+  sitOuts: number;
   /** Fixed partner: the two are always picked together and put on the same team. */
   pairedWith: PlayerId | null;
 }
@@ -107,6 +109,8 @@ export interface AppState {
   pairings: Pairings;
   /** Player id -> number of the last game they finished this round. */
   lastGameOf: Record<PlayerId, number>;
+  /** How many games had been finished when the current round robin round started. */
+  roundStartGame: number;
   /** Finished games, newest first. */
   history: GameRecord[];
   started: boolean;

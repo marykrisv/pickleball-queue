@@ -13,6 +13,7 @@ const STARTING_STATS: Omit<Player, 'id' | 'name'> = {
   bestStreak: 0,
   lastPartner: null,
   resting: false,
+  sitOuts: 0,
   pairedWith: null,
 };
 

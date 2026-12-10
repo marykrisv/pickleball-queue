@@ -1,25 +1,16 @@
-import { pickNextFour } from '../game/fillCourts';
+import { playsNextRound } from '../game/fillCourts';
 import { fixedPartners, waitingForPartner } from '../game/fixedPairs';
 import { getNextBracket } from '../game/lines';
 import { playerName } from '../game/players';
 import { usesSingleLine } from '../game/queueTypes';
 import { useStore } from '../state/store';
-import type { AppState, Bracket, PlayerId, QueueType } from '../types';
+import type { Bracket, PlayerId, QueueType } from '../types';
 
 const MODE_PILLS: Record<QueueType, string> = {
   roundRobin: 'Round robin',
   winnersStay: 'Winners stay',
   brackets: 'W/L brackets',
 };
-
-/**
- * Round robin can reach slightly past the first four to avoid repeat matchups,
- * so work out exactly who is going on next.
- */
-function roundRobinNextUp(state: AppState): PlayerId[] {
-  if (state.queueType !== 'roundRobin' || !state.started) return [];
-  return pickNextFour(state)?.players ?? [];
-}
 
 export default function QueuesCard() {
   const { state } = useStore();
@@ -49,7 +40,7 @@ export default function QueuesCard() {
             {singleLine ? 'Waiting Line' : 'Waiting'}{' '}
             <span className="count">{state.waiting.length}</span>
           </h3>
-          <QueueList ids={state.waiting} nextIds={roundRobinNextUp(state)} />
+          <QueueList ids={state.waiting} nextIds={playsNextRound(state)} />
         </div>
       </div>
       <RestingList />

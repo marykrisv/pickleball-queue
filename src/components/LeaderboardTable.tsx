@@ -2,6 +2,9 @@ import { computeLeaderboard, formatWinRate } from '../game/leaderboard';
 import type { Player } from '../types';
 
 export default function LeaderboardTable({ players }: { players: readonly Player[] }) {
+  const rows = computeLeaderboard(players);
+  // Sit-outs are only counted in round robin, so the column appears once there are some.
+  const showSitOuts = rows.some((row) => row.sitOuts > 0);
   return (
     <table className="leaderboard-table">
       <thead>
@@ -13,10 +16,11 @@ export default function LeaderboardTable({ players }: { players: readonly Player
           <th className="num">GP</th>
           <th className="num">Win%</th>
           <th className="num">Streak</th>
+          {showSitOuts && <th className="num" title="Round robin rounds sat out">Sat out</th>}
         </tr>
       </thead>
       <tbody>
-        {computeLeaderboard(players).map((row, i) => (
+        {rows.map((row, i) => (
           <tr key={row.id} className={i < 3 ? `top-${i + 1}` : ''}>
             <td>{i + 1}</td>
             <td>{row.name}</td>
@@ -25,6 +29,7 @@ export default function LeaderboardTable({ players }: { players: readonly Player
             <td className="num">{row.games}</td>
             <td className="num">{formatWinRate(row)}</td>
             <td className="num">{row.bestStreak}</td>
+            {showSitOuts && <td className="num">{row.sitOuts}</td>}
           </tr>
         ))}
       </tbody>

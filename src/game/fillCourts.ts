@@ -1,7 +1,7 @@
 // Seating players on empty courts.
 
 import type { AppState, CourtSource, PlayerId } from '../types';
-import { replaceAt, shuffle } from '../util';
+import { replaceAt, shuffle, without } from '../util';
 import { isPlaying, playersOnCourts, startGame } from './courts';
 import { fixedPartners, keepPairsTogether, takeFromLine, waitingForPartner } from './fixedPairs';
 import {
@@ -12,21 +12,25 @@ import {
   removeFromLines,
 } from './lines';
 import { usesSingleLine } from './queueTypes';
-import { mixedMatchup, pickRoundRobinFour, waitingForRound } from './roundRobin';
+import {
+  byTurnToPlay,
+  courtDoneThisRound,
+  mixedMatchup,
+  pickRoundRobinFour,
+  playedThisRound,
+  waitingForRound,
+} from './roundRobin';
 import { freshMatchup } from './teams';
 
 /** Fills every empty court that can be filled. Call after anything that changes who is in line. */
 export function autoFillCourts(state: AppState): AppState {
   if (!state.started) return state;
-
-  // Round robin starts a round's games together, so who is waiting for the
-  // round is settled once, before any court is filled. Checking again after the
-  // first court fills would make everyone else wait for that new game.
-  const forRound = waitingForRound(state);
+  // Round robin fills every court together once the last game has finished.
+  if (state.queueType === 'roundRobin' && !state.courts.some(isPlaying)) return startRound(state);
 
   let next = moveStragglersToBracket(state);
   for (;;) {
-    const filled = fillEmptyCourts(next, forRound);
+    const filled = fillEmptyCourts(next);
     // Filling a court can leave stragglers behind, and moving them can make
     // another court fillable, so repeat until neither changes anything.
     const moved = filled === next ? moveStragglersToBracket(next) : filled;
@@ -37,24 +41,20 @@ export function autoFillCourts(state: AppState): AppState {
 }
 
 /** One pass over the courts, filling each empty one if four players are ready. */
-function fillEmptyCourts(state: AppState, forRound: ReadonlySet<PlayerId>): AppState {
+function fillEmptyCourts(state: AppState): AppState {
   let next = state;
   for (let courtIdx = 0; courtIdx < next.courts.length; courtIdx++) {
-    next = fillCourt(next, courtIdx, forRound) ?? next;
+    next = fillCourt(next, courtIdx) ?? next;
   }
   return next;
 }
 
 /** The state with a new game on the given court, or null if it can't be filled. */
-function fillCourt(
-  state: AppState,
-  courtIdx: number,
-  forRound: ReadonlySet<PlayerId>
-): AppState | null {
+function fillCourt(state: AppState, courtIdx: number): AppState | null {
   const court = state.courts[courtIdx];
-  if (isPlaying(court)) return null;
+  if (isPlaying(court) || courtDoneThisRound(state, court.id)) return null;
 
-  const four = pickNextFour(state, forRound);
+  const four = pickNextFour(state);
   if (!four) return null;
 
   const matchup =
@@ -81,12 +81,9 @@ interface NextFour {
  * still playing and, in round robin, those waiting for the round to finish.
  * A fixed pair waits together.
  */
-export function heldInLine(
-  state: AppState,
-  forRound: ReadonlySet<PlayerId> = waitingForRound(state)
-): Set<PlayerId> {
+export function heldInLine(state: AppState): Set<PlayerId> {
   const partners = fixedPartners(state.players);
-  const held = new Set([...waitingForPartner(partners, state.courts), ...forRound]);
+  const held = new Set([...waitingForPartner(partners, state.courts), ...waitingForRound(state)]);
   for (const id of [...held]) {
     const partner = partners.get(id);
     if (partner != null) held.add(partner);
@@ -98,12 +95,9 @@ export function heldInLine(
  * The next four players to go on a court, under the session's queue type, or
  * null if four aren't ready. Players who are held in line are passed over.
  */
-export function pickNextFour(
-  state: AppState,
-  forRound: ReadonlySet<PlayerId> = waitingForRound(state)
-): NextFour | null {
+export function pickNextFour(state: AppState): NextFour | null {
   const partners = fixedPartners(state.players);
-  const held = heldInLine(state, forRound);
+  const held = heldInLine(state);
   const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id));
   const waiting = ready(state.waiting);
 
@@ -132,6 +126,69 @@ export function pickNextFour(
   const other = otherBracket(turn);
   const fromOther = takeFromLine(ready(bracketQueue(state, other)), 4, partners);
   return fromOther && { players: fromOther, source: other };
+}
+
+/**
+ * Starts a round robin round: every court that can be filled gets a game at
+ * once. Places go to whoever sat out the round before, then to those who have
+ * sat out the most, so sitting out is shared around.
+ */
+function startRound(state: AppState): AppState {
+  const partners = fixedPartners(state.players);
+  const counted = countSitOuts(state);
+  const line = byTurnToPlay(counted);
+
+  // As many full courts as the line allows, keeping fixed pairs whole.
+  let playing: PlayerId[] | null = null;
+  for (let courts = Math.min(state.courts.length, Math.floor(line.length / 4)); courts > 0; courts--) {
+    playing = takeFromLine(line, courts * 4, partners);
+    if (playing) break;
+  }
+  if (!playing) return state;
+
+  // Split those playing into fours that have shared a court the least.
+  let courts = counted.courts;
+  let unseated = playing;
+  for (let courtIdx = 0; unseated.length >= 4; courtIdx++) {
+    const four = pickRoundRobinFour(unseated, state.pairings, partners);
+    if (!four) break;
+    const matchup = mixedMatchup(four, state.pairings, partners);
+    courts = replaceAt(courts, courtIdx, startGame(courts[courtIdx], matchup, 'round-robin'));
+    unseated = without(unseated, four);
+  }
+
+  return {
+    ...counted,
+    courts,
+    // Those sitting out keep their order, so they are first in line next round.
+    waiting: without(line, without(playing, unseated)),
+    roundStartGame: state.history.length,
+  };
+}
+
+/**
+ * Adds a sit-out to everyone in line who didn't play in the round that has
+ * just finished. Nothing is counted if no game has finished since the round
+ * started (the first round, or a round that was abandoned).
+ */
+function countSitOuts(state: AppState): AppState {
+  if (state.history.length <= state.roundStartGame) return state;
+  const satOut = new Set(state.waiting.filter((id) => !playedThisRound(state, id)));
+  if (satOut.size === 0) return state;
+  return {
+    ...state,
+    players: state.players.map((p) => (satOut.has(p.id) ? { ...p, sitOuts: p.sitOuts + 1 } : p)),
+  };
+}
+
+/**
+ * Round robin: the people in line who are sure of a place in the next round —
+ * those sitting this one out, as far as the courts go round.
+ */
+export function playsNextRound(state: AppState): PlayerId[] {
+  if (state.queueType !== 'roundRobin' || !state.started) return [];
+  const sittingOut = byTurnToPlay(state).filter((id) => !playedThisRound(state, id));
+  return sittingOut.slice(0, state.courts.length * 4);
 }
 
 /**

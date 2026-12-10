@@ -9,6 +9,8 @@ export interface LeaderboardRow {
   /** Wins as a fraction of games played, 0 to 1. */
   winRate: number;
   bestStreak: number;
+  /** Round robin rounds sat out. */
+  sitOuts: number;
 }
 
 /** Players ranked by wins, then win rate, then games played, then name. */
@@ -24,6 +26,7 @@ export function computeLeaderboard(players: readonly Player[]): LeaderboardRow[]
         games,
         winRate: games > 0 ? player.wins / games : 0,
         bestStreak: player.bestStreak || 0,
+        sitOuts: player.sitOuts || 0,
       };
     })
     .sort(

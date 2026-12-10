@@ -14,6 +14,7 @@ export function initialState(): AppState {
     queueType: 'winnersStay',
     pairings: {},
     lastGameOf: {},
+    roundStartGame: 0,
     history: [],
     started: false,
     nextBracket: 'winners',

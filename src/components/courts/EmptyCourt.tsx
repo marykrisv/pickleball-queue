@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { playersOnCourts } from '../../game/courts';
 import { heldInLine } from '../../game/fillCourts';
 import { usesSingleLine } from '../../game/queueTypes';
-import { waitingForRound } from '../../game/roundRobin';
+import { courtDoneThisRound, waitingForRound } from '../../game/roundRobin';
 import { useStore } from '../../state/store';
 import type { AppState, EmptyCourt as EmptyCourtType, PlayerId } from '../../types';
 import CourtEditor from './CourtEditor';
 import CourtHeader from './CourtHeader';
 
 /** Why the court is empty, or what it is waiting for. */
-function emptyCourtMessage(state: AppState): string {
+function emptyCourtMessage(state: AppState, court: EmptyCourtType): string {
   // Some people in line can't go on yet: round robin waits for every court to
   // finish, and someone paired mid-game waits for their partner's game to end.
   const held = heldInLine(state);
@@ -20,7 +20,7 @@ function emptyCourtMessage(state: AppState): string {
 
   if (usesSingleLine(state.queueType)) {
     if (state.waiting.length === 0) return 'All players are on courts';
-    if (waiting < 4 && waitingForRound(state).size > 0) {
+    if (courtDoneThisRound(state, court.id) || (waiting < 4 && waitingForRound(state).size > 0)) {
       return 'Waiting for the other courts to finish so players can mix';
     }
     if (waiting < state.waiting.length && waiting < 4) {
@@ -68,7 +68,7 @@ export default function EmptyCourt({ court, courtIdx }: Props) {
           Pick players
         </button>
       </CourtHeader>
-      <div className="court-empty-msg">{emptyCourtMessage(state)}</div>
+      <div className="court-empty-msg">{emptyCourtMessage(state, court)}</div>
     </div>
   );
 }

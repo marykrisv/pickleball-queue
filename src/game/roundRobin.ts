@@ -1,11 +1,12 @@
 // Round robin: everyone comes off after each game, the courts finish the round
 // before new games start, and the next fours and their teams are chosen so
-// people play with and against different players.
+// people play with and against different players. Sitting out is shared
+// around: the people who have sat out least are the next to sit out.
 
 import type { AppState, Matchup, Pairings, PairStats, PlayerId, Team } from '../types';
 import { lowestBy, pickRandom } from '../util';
 import { isPlaying } from './courts';
-import { takeFromLine, type Partners } from './fixedPairs';
+import { fixedPartners, keepPairsTogether, takeFromLine, type Partners } from './fixedPairs';
 import { possibleMatchups } from './teams';
 
 /** How far past the first four in line round robin may look to avoid repeats. */
@@ -33,18 +34,57 @@ export function recordPairings(pairings: Pairings, teamA: Team, teamB: Team): Pa
   return next;
 }
 
+/** True if the player has finished a game in the round now being played. */
+export function playedThisRound(state: AppState, id: PlayerId): boolean {
+  const lastGame = state.lastGameOf[id];
+  return lastGame != null && lastGame > state.roundStartGame;
+}
+
 /**
- * Round robin is played in rounds: while any court is still playing, nobody who
- * has already played goes on. Once the last court finishes, the next games
- * start together and the players from different courts are mixed. Returns the
- * players in line who are waiting for the round to finish.
+ * Round robin is played in rounds: players who come off a court wait until
+ * every court has finished, so the next games start together and the players
+ * from different courts are mixed. Returns the players in line who are waiting
+ * for the round to finish.
  *
- * People who haven't played yet (late arrivals) aren't part of the round, so
- * four of them can start on a free court straight away.
+ * People who are sitting the round out, or who arrived during it, haven't
+ * played in it. Four of them can start without waiting on a court that hasn't
+ * been used this round (see courtDoneThisRound).
  */
 export function waitingForRound(state: AppState): Set<PlayerId> {
   if (state.queueType !== 'roundRobin' || !state.courts.some(isPlaying)) return new Set();
-  return new Set(state.waiting.filter((id) => state.lastGameOf[id] != null));
+  return new Set(state.waiting.filter((id) => playedThisRound(state, id)));
+}
+
+/**
+ * True if the court has already had a game this round and the round is still
+ * going. It stays empty until the round ends, even with people sitting out, so
+ * the courts stay in step. A court that hasn't been used this round (a newly
+ * added one, say) can take a game straight away.
+ */
+export function courtDoneThisRound(state: AppState, courtId: number): boolean {
+  if (state.queueType !== 'roundRobin' || !state.courts.some(isPlaying)) return false;
+  // History is newest first.
+  const finishedThisRound = state.history.slice(0, Math.max(0, state.history.length - state.roundStartGame));
+  return finishedThisRound.some((game) => game.court === courtId);
+}
+
+/**
+ * The waiting line in the order people get a place in the next round: whoever
+ * sat out the round just played goes first, then whoever has sat out the most
+ * rounds. So when some have to sit out, it is the people who have sat out the
+ * least, and nobody sits out twice running unless everyone ahead of them did.
+ */
+export function byTurnToPlay(state: AppState): PlayerId[] {
+  const sitOuts = new Map(state.players.map((player) => [player.id, player.sitOuts]));
+  const rank = (id: PlayerId) => [playedThisRound(state, id) ? 1 : 0, -(sitOuts.get(id) ?? 0)];
+  // Array.sort is stable, so people who rank the same keep their place in line.
+  const ordered = [...state.waiting].sort((a, b) => {
+    const [playedA, sitOutsA] = rank(a);
+    const [playedB, sitOutsB] = rank(b);
+    return playedA - playedB || sitOutsA - sitOutsB;
+  });
+  // A fixed pair takes the turn of whichever partner is further ahead.
+  return keepPairsTogether(ordered, fixedPartners(state.players));
 }
 
 /**

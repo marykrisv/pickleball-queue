@@ -18,6 +18,8 @@ export function setQueueType(state: AppState, { value }: ActionOf<'SET_QUEUE_TYP
       ...state,
       undoStack: undoStackWith(state, 'change queue type'),
       queueType: value,
+      // A round robin round starts from here: nobody has played in it yet.
+      roundStartGame: state.history.length,
       // Win streaks only mean something under winners-stay rules; start them
       // fresh so a streak earned under other rules can't rotate anyone off.
       players: state.players.map((p) => ({ ...p, consecutiveWins: 0 })),
@@ -83,8 +85,10 @@ export function resetRound(state: AppState): AppState {
     history: [],
     pairings: {},
     lastGameOf: {},
+    roundStartGame: 0,
     players: state.players.map((p) => ({
       ...p,
+      sitOuts: 0,
       wins: 0,
       losses: 0,
       gamesPlayed: 0,

@@ -1,7 +1,7 @@
 import { isPlaying } from '../game/courts';
 import { heldInLine } from '../game/fillCourts';
 import { getNextBracket } from '../game/lines';
-import { waitingForRound } from '../game/roundRobin';
+import { courtDoneThisRound, waitingForRound } from '../game/roundRobin';
 import { useStore } from '../state/store';
 import type { AppState, QueueType } from '../types';
 import UndoButton from './UndoButton';
@@ -79,7 +79,10 @@ export default function NextUpBar() {
   }
 
   const nextUp = getNextUp(state);
-  const hasFreeCourt = state.courts.some((court) => !isPlaying(court));
+  // A round robin court that has had its game this round isn't free until the round ends.
+  const hasFreeCourt = state.courts.some(
+    (court) => !isPlaying(court) && !courtDoneThisRound(state, court.id)
+  );
   const queueDetail =
     nextUp.autoFills && hasFreeCourt
       ? `${nextUp.detail} — auto-fills as soon as 4 are ready`
