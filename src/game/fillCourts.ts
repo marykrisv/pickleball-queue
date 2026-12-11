@@ -168,16 +168,21 @@ function startRound(state: AppState): AppState {
 
 /**
  * Adds a sit-out to everyone in line who didn't play in the round that has
- * just finished. Nothing is counted if no game has finished since the round
- * started (the first round, or a round that was abandoned).
+ * just finished, and ends the sit-out streak of those who did. Nothing is
+ * counted if no game has finished since the round started (the first round,
+ * or a round that was abandoned).
  */
 function countSitOuts(state: AppState): AppState {
   if (state.history.length <= state.roundStartGame) return state;
-  const satOut = new Set(state.waiting.filter((id) => !playedThisRound(state, id)));
-  if (satOut.size === 0) return state;
+  const inLine = new Set(state.waiting);
   return {
     ...state,
-    players: state.players.map((p) => (satOut.has(p.id) ? { ...p, sitOuts: p.sitOuts + 1 } : p)),
+    players: state.players.map((p) => {
+      if (!inLine.has(p.id)) return p;
+      return playedThisRound(state, p.id)
+        ? { ...p, sitOutStreak: 0 }
+        : { ...p, sitOuts: p.sitOuts + 1, sitOutStreak: p.sitOutStreak + 1 };
+    }),
   };
 }
 

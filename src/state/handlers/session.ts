@@ -89,6 +89,8 @@ export function resetRound(state: AppState): AppState {
     players: state.players.map((p) => ({
       ...p,
       sitOuts: 0,
+      sitOutStreak: 0,
+      sitOutCredit: 0,
       wins: 0,
       losses: 0,
       gamesPlayed: 0,

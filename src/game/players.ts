@@ -14,8 +14,18 @@ const STARTING_STATS: Omit<Player, 'id' | 'name'> = {
   lastPartner: null,
   resting: false,
   sitOuts: 0,
+  sitOutStreak: 0,
+  sitOutCredit: 0,
   pairedWith: null,
 };
+
+/** Longer names are cut to this, so one name can't push a list or a court out of shape. */
+export const MAX_NAME_LENGTH = 30;
+
+/** A typed name tidied up: outer spaces dropped, runs of spaces or tabs made one, cut to length. */
+export function tidyName(typed: string): string {
+  return typed.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH).trim();
+}
 
 export function createPlayer(name: string): Player {
   return { id: uid(), name, ...STARTING_STATS };
@@ -25,6 +35,28 @@ export function createPlayer(name: string): Player {
 export function restorePlayer(saved: Player): Player {
   const known = Object.fromEntries(Object.entries(saved).filter(([, value]) => value != null));
   return { ...STARTING_STATS, ...(known as Player) };
+}
+
+/**
+ * The players with `ids` put level with everyone else for sitting out: each is
+ * treated as having sat out as often as the active player who has sat out
+ * least. Used when someone joins a session that is under way or comes back
+ * from a rest, so the queue doesn't make them sit out to catch up.
+ */
+export function levelSitOuts(players: readonly Player[], ids: readonly PlayerId[]): Player[] {
+  const others = players.filter((p) => !ids.includes(p.id) && !p.resting);
+  if (others.length === 0) return [...players];
+  const fewest = Math.min(...others.map(sitOutsForTurn));
+  return players.map((p) =>
+    ids.includes(p.id) && sitOutsForTurn(p) < fewest
+      ? { ...p, sitOutCredit: fewest - p.sitOuts, sitOutStreak: 0 }
+      : p
+  );
+}
+
+/** A player's sit-outs for deciding whose turn it is to sit out. */
+export function sitOutsForTurn(player: Player): number {
+  return player.sitOuts + player.sitOutCredit;
 }
 
 export function findPlayer(players: readonly Player[], id: PlayerId): Player | undefined {

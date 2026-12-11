@@ -4,14 +4,14 @@ import { courtOf } from '../../game/courts';
 import { autoFillCourts } from '../../game/fillCourts';
 import { fixedPartners } from '../../game/fixedPairs';
 import { foldBracketsIntoWaiting, removeFromLines, reunitePairs } from '../../game/lines';
-import { createPlayer, findPlayer } from '../../game/players';
+import { createPlayer, findPlayer, levelSitOuts, tidyName } from '../../game/players';
 import type { AppState, Player, PlayerId } from '../../types';
 import { plural } from '../../util';
 import type { ActionOf } from '../actions';
 import { abandonGamesOf, toast, undoStackWith, withToast } from '../helpers';
 
 export function addPlayer(state: AppState, { name }: ActionOf<'ADD_PLAYER'>): AppState {
-  const trimmed = name.trim();
+  const trimmed = tidyName(name);
   if (!trimmed) return state;
   const taken = state.players.some((p) => p.name.toLowerCase() === trimmed.toLowerCase());
   if (taken) return withToast(state, `"${trimmed}" is already added`);
@@ -20,7 +20,7 @@ export function addPlayer(state: AppState, { name }: ActionOf<'ADD_PLAYER'>): Ap
   return autoFillCourts({
     ...state,
     undoStack: undoStackWith(state, `add ${trimmed}`),
-    players: [...state.players, player],
+    players: levelSitOuts([...state.players, player], [player.id]),
     waiting: [...state.waiting, player.id],
   });
 }
@@ -29,7 +29,7 @@ export function addPlayer(state: AppState, { name }: ActionOf<'ADD_PLAYER'>): Ap
 export function bulkAddPlayers(state: AppState, { text }: ActionOf<'BULK_ADD_PLAYERS'>): AppState {
   const names = text
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map(tidyName)
     .filter(Boolean);
 
   const taken = new Set(state.players.map((p) => p.name.toLowerCase()));
@@ -44,7 +44,10 @@ export function bulkAddPlayers(state: AppState, { text }: ActionOf<'BULK_ADD_PLA
   return autoFillCourts({
     ...state,
     undoStack: undoStackWith(state, `bulk add ${added.length} players`),
-    players: [...state.players, ...added],
+    players: levelSitOuts(
+      [...state.players, ...added],
+      added.map((p) => p.id)
+    ),
     waiting: [...state.waiting, ...added.map((p) => p.id)],
     toast: toast(`Added ${added.length} ${plural(added.length, 'player')}`),
   });
@@ -106,8 +109,11 @@ function resume(state: AppState, player: Player): AppState {
       ...next,
       undoStack: undoStackWith(state, `resume ${player.name}`),
       // A resting player is never in a pair; this clears one left by an older saved session.
-      players: unlinked(next.players, player.id).map((p) =>
-        p.id === player.id ? { ...p, resting: false } : p
+      players: levelSitOuts(
+        unlinked(next.players, player.id).map((p) =>
+          p.id === player.id ? { ...p, resting: false } : p
+        ),
+        [player.id]
       ),
       // They rejoin at the back of the line.
       waiting: [...next.waiting, player.id],

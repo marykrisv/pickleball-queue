@@ -16,6 +16,14 @@ export interface Player {
   resting: boolean;
   /** How many round robin rounds they have sat out. */
   sitOuts: number;
+  /** How many rounds in a row they have sat out; back to 0 once they play. */
+  sitOutStreak: number;
+  /**
+   * Sit-outs they are treated as already having had when working out whose
+   * turn it is to sit. Given to someone who joins late or comes back from a
+   * rest, so they don't sit out again and again to catch up with the others.
+   */
+  sitOutCredit: number;
   /** Fixed partner: the two are always picked together and put on the same team. */
   pairedWith: PlayerId | null;
 }
@@ -95,6 +103,11 @@ export interface Toast {
 }
 
 export interface AppState {
+  /**
+   * Identifies this session in Past Sessions, so ending it again (after undoing
+   * the first time) replaces the saved copy and doesn't add a second one.
+   */
+  sessionId: string;
   sessionName: string;
   sessionDate: string;
   players: Player[];

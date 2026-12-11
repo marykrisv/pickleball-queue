@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { courtOf } from '../game/courts';
 import { fixedPartners } from '../game/fixedPairs';
-import { findPlayer } from '../game/players';
+import { findPlayer, MAX_NAME_LENGTH } from '../game/players';
 import { useStore } from '../state/store';
 import type { PlayerId } from '../types';
 import PlayerRow from './PlayerRow';
@@ -47,6 +47,7 @@ export default function PlayersCard() {
           type="text"
           placeholder="Player name"
           autoComplete="off"
+          maxLength={MAX_NAME_LENGTH}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {

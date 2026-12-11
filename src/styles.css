@@ -119,13 +119,13 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   padding: 6px 8px; border-radius: 6px; margin-bottom: 1px;
 }
 .player-row:hover { background: #f0fdf4; }
-.player-name { font-weight: 500; color: #18181b; font-size: 0.9rem; }
+.player-name { font-weight: 500; color: #18181b; font-size: 0.9rem; overflow-wrap: anywhere; }
 .player-stats { font-size: 0.74rem; color: #a1a1aa; margin-left: 6px; }
 .player-row .remove {
   background: transparent; color: #a1a1aa; border: none; padding: 2px 6px; font-size: 0.85rem;
 }
 .player-row .remove:hover { color: #dc2626; background: transparent; }
-.player-info { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.player-info { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .player-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
 .player-row .rest-toggle {
   background: transparent; color: #6366f1; border: 1px solid #c7d2fe;
@@ -257,6 +257,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 .team-players {
   font-weight: 600; line-height: 1.45; color: #15803d; font-size: 1.5rem;
+  overflow-wrap: anywhere;
 }
 .team-divider {
   font-size: 0.72rem; font-weight: 700; color: #94a3b8;
@@ -328,7 +329,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   font-size: 0.72rem; font-weight: 600;
 }
 .queue-list { list-style: none; font-size: 0.85rem; color: #3f3f46; }
-.queue-list li { padding: 3px 0; border-bottom: 1px solid #f1f5f9; }
+.queue-list li { padding: 3px 0; border-bottom: 1px solid #f1f5f9; overflow-wrap: anywhere; }
 .queue-list li:last-child { border-bottom: none; }
 .queue-list li.queue-up-next { font-weight: 600; color: #18181b; }
 .queue-up-next-tag {

@@ -6,7 +6,7 @@ import { applyResult, gameRecord } from '../game/results';
 import { loadArchivedSessions, saveArchivedSessions, SESSIONS_KEY } from '../state/storage';
 import { useStore } from '../state/store';
 import type { ActiveCourt, AppState, ArchivedSession, TeamSide } from '../types';
-import { formatDuration, todayISO, uid } from '../util';
+import { formatDuration, todayISO } from '../util';
 
 /** The winning side picked for each court still playing, by court index. */
 type PickedWinners = Record<number, TeamSide>;
@@ -27,7 +27,7 @@ function archiveSession(state: AppState, pickedWinners: PickedWinners): Archived
   }
 
   return {
-    id: uid(),
+    id: state.sessionId,
     name: state.sessionName || 'Untitled Session',
     date: state.sessionDate,
     endedAt: new Date().toISOString(),
@@ -77,7 +77,9 @@ export default function SessionCard({ onOpenPast }: { onOpenPast: () => void }) 
   const endSession = (pickedWinners: PickedWinners) => {
     setConfirming(null);
     const archived = archiveSession(state, pickedWinners);
-    const sessions = [archived, ...loadArchivedSessions()];
+    // Ended before, then undone and ended again: the new copy takes its place.
+    const earlier = loadArchivedSessions().filter((session) => session.id !== archived.id);
+    const sessions = [archived, ...earlier];
     if (!saveArchivedSessions(sessions)) {
       showToast('Could not save (storage unavailable)');
       return;

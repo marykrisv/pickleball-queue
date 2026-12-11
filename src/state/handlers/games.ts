@@ -4,7 +4,7 @@ import { emptyCourt, isPlaying, playersOnCourts, startGame } from '../../game/co
 import { autoFillCourts } from '../../game/fillCourts';
 import { fixedPartners, waitingForPartner, type Partners } from '../../game/fixedPairs';
 import { removeFromLines, reunitePairs } from '../../game/lines';
-import { findPlayer, playerName } from '../../game/players';
+import { findPlayer, levelSitOuts, playerName } from '../../game/players';
 import { applyResult, gameRecord } from '../../game/results';
 import { recordPairings } from '../../game/roundRobin';
 import { isScore } from '../../game/scores';
@@ -224,5 +224,10 @@ function keepTogetherMessage(state: AppState, partners: Partners, id: PlayerId):
 
 /** Anyone put on a court from the resting list is playing again. */
 function backFromRest(players: readonly Player[], putOn: readonly PlayerId[]): Player[] {
-  return players.map((p) => (putOn.includes(p.id) && p.resting ? { ...p, resting: false } : p));
+  const back = players.filter((p) => putOn.includes(p.id) && p.resting).map((p) => p.id);
+  if (back.length === 0) return [...players];
+  return levelSitOuts(
+    players.map((p) => (back.includes(p.id) ? { ...p, resting: false } : p)),
+    back
+  );
 }

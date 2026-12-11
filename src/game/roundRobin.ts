@@ -7,6 +7,7 @@ import type { AppState, Matchup, Pairings, PairStats, PlayerId, Team } from '../
 import { lowestBy, pickRandom } from '../util';
 import { isPlaying } from './courts';
 import { fixedPartners, keepPairsTogether, takeFromLine, type Partners } from './fixedPairs';
+import { sitOutsForTurn } from './players';
 import { possibleMatchups } from './teams';
 
 /** How far past the first four in line round robin may look to avoid repeats. */
@@ -69,19 +70,27 @@ export function courtDoneThisRound(state: AppState, courtId: number): boolean {
 }
 
 /**
- * The waiting line in the order people get a place in the next round: whoever
- * sat out the round just played goes first, then whoever has sat out the most
- * rounds. So when some have to sit out, it is the people who have sat out the
- * least, and nobody sits out twice running unless everyone ahead of them did.
+ * The waiting line in the order people get a place in the next round:
+ * whoever sat out the round just played goes first, longest wait first, then
+ * whoever has sat out the most rounds. So when some have to sit out it is the
+ * people who have sat out the least, and nobody is left waiting round after
+ * round.
  */
 export function byTurnToPlay(state: AppState): PlayerId[] {
-  const sitOuts = new Map(state.players.map((player) => [player.id, player.sitOuts]));
-  const rank = (id: PlayerId) => [playedThisRound(state, id) ? 1 : 0, -(sitOuts.get(id) ?? 0)];
+  const byId = new Map(state.players.map((player) => [player.id, player]));
+  const rank = (id: PlayerId) => {
+    const player = byId.get(id);
+    return [
+      playedThisRound(state, id) ? 1 : 0,
+      -(player?.sitOutStreak ?? 0),
+      -(player ? sitOutsForTurn(player) : 0),
+    ];
+  };
   // Array.sort is stable, so people who rank the same keep their place in line.
   const ordered = [...state.waiting].sort((a, b) => {
-    const [playedA, sitOutsA] = rank(a);
-    const [playedB, sitOutsB] = rank(b);
-    return playedA - playedB || sitOutsA - sitOutsB;
+    const rankA = rank(a);
+    const rankB = rank(b);
+    return rankA[0] - rankB[0] || rankA[1] - rankB[1] || rankA[2] - rankB[2];
   });
   // A fixed pair takes the turn of whichever partner is further ahead.
   return keepPairsTogether(ordered, fixedPartners(state.players));

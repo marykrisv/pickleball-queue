@@ -1,8 +1,9 @@
 import type { AppState } from '../types';
-import { todayISO } from '../util';
+import { todayISO, uid } from '../util';
 
 export function initialState(): AppState {
   return {
+    sessionId: uid(),
     sessionName: 'Pickleball Session',
     sessionDate: todayISO(),
     players: [],
