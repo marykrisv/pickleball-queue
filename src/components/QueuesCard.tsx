@@ -1,5 +1,5 @@
 import { playsNextRound } from '../game/fillCourts';
-import { fixedPartners, waitingForPartner } from '../game/fixedPairs';
+import { fixedPartners, loneUnpaired, waitingForPartner } from '../game/fixedPairs';
 import { getNextBracket } from '../game/lines';
 import { playerName } from '../game/players';
 import { usesSingleLine } from '../game/queueTypes';
@@ -74,6 +74,8 @@ function QueueList({ ids, nextIds = [] }: QueueListProps) {
   const partners = fixedPartners(players);
   // Paired mid-game: they hold their place until their partner's game ends.
   const waitingForTheirPartner = waitingForPartner(partners, courts);
+  // Everyone else is in a fixed pair, so this player has nobody to team up with.
+  const cantPlay = loneUnpaired(players);
   return (
     <ul className="queue-list">
       {ids.map((id, i) => {
@@ -89,6 +91,14 @@ function QueueList({ ids, nextIds = [] }: QueueListProps) {
               </span>
             )}
             {isNext && <span className="queue-up-next-tag">next</span>}
+            {id === cantPlay && (
+              <span
+                className="queue-no-partner-tag"
+                title="Everyone else is in a fixed pair, and pairs never split. Unpair a pair or add a player so they have someone to team up with."
+              >
+                no one to team with
+              </span>
+            )}
           </li>
         );
       })}

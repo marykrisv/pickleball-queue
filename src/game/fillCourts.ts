@@ -3,7 +3,14 @@
 import type { AppState, CourtSource, PlayerId } from '../types';
 import { replaceAt, shuffle, without } from '../util';
 import { isPlaying, playersOnCourts, startGame } from './courts';
-import { fixedPartners, keepPairsTogether, takeFromLine, waitingForPartner } from './fixedPairs';
+import {
+  fixedPartners,
+  keepPairsTogether,
+  loneUnpaired,
+  takeFromLine,
+  waitingForPartner,
+  type Partners,
+} from './fixedPairs';
 import {
   bracketQueue,
   foldBracketsIntoWaiting,
@@ -117,15 +124,51 @@ export function pickNextFour(state: AppState): NextFour | null {
 
   // Then the brackets take turns.
   const turn = state.nextBracket;
-  const fromTurn = takeFromLine(ready(bracketQueue(state, turn)), 4, partners);
+  const other = otherBracket(turn);
+  const turnQueue = ready(bracketQueue(state, turn));
+  const otherQueue = ready(bracketQueue(state, other));
+  const fromTurn = fourFromBracket(turnQueue, otherQueue, partners);
   if (fromTurn) return { players: fromTurn, source: turn, flipsBracket: true };
 
   // The bracket whose turn it is isn't ready: let the other one play so the
   // court doesn't sit idle. The turn doesn't pass, so it is tried first again
   // next time.
-  const other = otherBracket(turn);
-  const fromOther = takeFromLine(ready(bracketQueue(state, other)), 4, partners);
+  const fromOther = fourFromBracket(otherQueue, turnQueue, partners);
   return fromOther && { players: fromOther, source: other };
+}
+
+/**
+ * The next four from a bracket's queue. Fixed pairs never split, so an unpaired
+ * player can only team up with another unpaired player. When the first unpaired
+ * player in the queue would be passed over because the rest of their bracket is
+ * fixed pairs, they take the first unpaired player from the other bracket as a
+ * partner. Otherwise two unpaired players who land in different brackets
+ * would each wait for a partner who never comes.
+ */
+function fourFromBracket(
+  queue: readonly PlayerId[],
+  otherQueue: readonly PlayerId[],
+  partners: Partners
+): PlayerId[] | null {
+  const four = takeFromLine(queue, 4, partners);
+
+  const unpairedIn = (line: readonly PlayerId[]) =>
+    line.filter((id) => {
+      const partner = partners.get(id);
+      return partner == null || !line.includes(partner);
+    });
+  const [firstUnpaired] = unpairedIn(queue);
+  const borrowed = unpairedIn(otherQueue)[0];
+  const queueHasPair = unpairedIn(queue).length < queue.length;
+  if (firstUnpaired == null || borrowed == null || !queueHasPair) return four;
+
+  // Passed over: left out although someone behind them in the queue is playing.
+  const at = queue.indexOf(firstUnpaired);
+  const passedOver = four ? !four.includes(firstUnpaired) && four.some((id) => queue.indexOf(id) > at) : true;
+  if (!passedOver) return four;
+
+  const withPartner = [...queue.slice(0, at + 1), borrowed, ...queue.slice(at + 1)];
+  return takeFromLine(withPartner, 4, partners) ?? four;
 }
 
 /**
@@ -192,7 +235,11 @@ function countSitOuts(state: AppState): AppState {
  */
 export function playsNextRound(state: AppState): PlayerId[] {
   if (state.queueType !== 'roundRobin' || !state.started) return [];
-  const sittingOut = byTurnToPlay(state).filter((id) => !playedThisRound(state, id));
+  // Someone with nobody to team up with has no place, however long they have waited.
+  const cantPlay = loneUnpaired(state.players);
+  const sittingOut = byTurnToPlay(state).filter(
+    (id) => id !== cantPlay && !playedThisRound(state, id)
+  );
   return sittingOut.slice(0, state.courts.length * 4);
 }
 

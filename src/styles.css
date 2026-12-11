@@ -328,6 +328,10 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .queue-list li { padding: 3px 0; border-bottom: 1px solid #f1f5f9; overflow-wrap: anywhere; }
 .queue-list li:last-child { border-bottom: none; }
 .queue-list li.queue-up-next { font-weight: 600; color: #18181b; }
+.queue-no-partner-tag {
+  margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 0.65rem;
+  font-weight: 700; background: #fee2e2; color: #b91c1c; white-space: nowrap; cursor: help;
+}
 .queue-up-next-tag {
   margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 0.65rem;
   font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;

@@ -23,6 +23,18 @@ export function fixedPartners(players: readonly Player[]): Partners {
 }
 
 /**
+ * The one active player without a fixed partner when every other active
+ * player is in a pair. Pairs never split, so nobody is free to team up with
+ * them: they can't play until a pair is unpaired or someone else joins.
+ */
+export function loneUnpaired(players: readonly Player[]): PlayerId | null {
+  const partners = fixedPartners(players);
+  if (partners.size === 0) return null;
+  const unpaired = players.filter((player) => !player.resting && !partners.has(player.id));
+  return unpaired.length === 1 ? unpaired[0].id : null;
+}
+
+/**
  * Players who are off the court while their fixed partner is still playing.
  * They wait in line, and aren't picked for a game, until the partner joins them.
  */

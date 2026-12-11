@@ -151,6 +151,14 @@ export function editCourtPlayers(
   const before = [...court.teamA, ...court.teamB];
   const after = [...teamA, ...teamB];
 
+  // The choice may be out of date by the time it is saved: someone picked from
+  // the line can have gone on another court, or been removed, in the meantime.
+  const onOtherCourts = playersOnCourts(state.courts.filter((_, i) => i !== courtIdx));
+  const allFree =
+    new Set(after).size === 4 &&
+    after.every((id) => findPlayer(state.players, id) && !onOtherCourts.includes(id));
+  if (!allFree) return withToast(state, "Pick four different players who aren't on another court");
+
   // The edit can't separate a fixed pair, or put one of a pair on the court
   // without the other on their team. Two who were paired mid-game while apart
   // can stay as they are until this game ends.
