@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   archivedAsSession,
   exportCsv,
@@ -14,18 +14,11 @@ import type { ArchivedSession } from '../types';
 import { formatDuration } from '../util';
 import GameLogEntry from './GameLogEntry';
 import LeaderboardTable from './LeaderboardTable';
+import Modal from './Modal';
 
 export default function PastSessionsModal({ onClose }: { onClose: () => void }) {
   const [sessions, setSessions] = useState(loadArchivedSessions);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const deleteSession = (id: string) => {
     const remaining = sessions.filter((session) => session.id !== id);
@@ -35,36 +28,23 @@ export default function PastSessionsModal({ onClose }: { onClose: () => void }) 
   };
 
   return (
-    <div
-      className="modal-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="modal-card">
-        <div className="modal-header">
-          <h2>Past Sessions</h2>
-          <button className="btn-ghost modal-close" onClick={onClose}>✕</button>
+    <Modal title="Past Sessions" onClose={onClose}>
+      {sessions.length === 0 ? (
+        <div className="past-sessions-empty">
+          No archived sessions yet. Click "End Session" to save your current one.
         </div>
-        <div className="modal-body">
-          {sessions.length === 0 ? (
-            <div className="past-sessions-empty">
-              No archived sessions yet. Click "End Session" to save your current one.
-            </div>
-          ) : (
-            sessions.map((session) => (
-              <ArchivedSessionRow
-                key={session.id}
-                session={session}
-                expanded={expandedId === session.id}
-                onToggle={() => setExpandedId(expandedId === session.id ? null : session.id)}
-                onDelete={() => deleteSession(session.id)}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </div>
+      ) : (
+        sessions.map((session) => (
+          <ArchivedSessionRow
+            key={session.id}
+            session={session}
+            expanded={expandedId === session.id}
+            onToggle={() => setExpandedId(expandedId === session.id ? null : session.id)}
+            onDelete={() => deleteSession(session.id)}
+          />
+        ))
+      )}
+    </Modal>
   );
 }
 

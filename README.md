@@ -40,7 +40,7 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
 - Three queue types, picked under Settings → Queue type and switchable mid-session:
   - **Winners stay & split** — one line; winners stay on and split, out after a 2-game streak
   - **Winners / losers brackets** — winners play winners and losers play losers, alternating
-  - **Round robin** — all four come off after each game and wait for the other courts to finish; the next games then start together, with partners and opponents mixed so people play with different players. Sitting out is shared around: whoever sat out the last round plays the next, the people who have sat out least are the next to sit, and each player's sit-out count is shown in the player list and the leaderboard
+  - **Round robin** — all four come off after each game and wait for the other courts to finish; the next games then start together, with partners and opponents mixed so people play with different players. Sitting out is shared around: whoever sat out the last round plays the next, the people who have sat out least are the next to sit, and each player's sit-out count is shown under **Sat out** in the Players card and in the leaderboard
 - Live per-court timers; durations captured into history
 - Score entry on each court: type both teams' scores and save; the higher score wins, and scores show in the game history and exports
 - Undo (Cmd/Ctrl+Z) for every mutation

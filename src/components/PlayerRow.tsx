@@ -1,6 +1,5 @@
 import { useStore } from '../state/store';
 import type { Player } from '../types';
-import { plural } from '../util';
 
 interface Props {
   player: Player;
@@ -22,9 +21,7 @@ export default function PlayerRow({
   pickerOpen,
   onPickerToggle,
 }: Props) {
-  const { state, dispatch } = useStore();
-  // Sit-outs are counted in round robin, where the queue chooses who sits out.
-  const showSitOuts = state.queueType === 'roundRobin' || player.sitOuts > 0;
+  const { dispatch } = useStore();
 
   let restTitle = 'Rest — remove from queue';
   if (player.resting) restTitle = 'Resume — add back to queue';
@@ -41,14 +38,6 @@ export default function PlayerRow({
         <span className="player-stats">
           {player.wins}W-{player.losses}L
         </span>
-        {showSitOuts && (
-          <span
-            className="sit-out-badge"
-            title={`Sat out ${player.sitOuts} ${plural(player.sitOuts, 'round')} in round robin`}
-          >
-            Sat out {player.sitOuts}
-          </span>
-        )}
         {partner && (
           <span className="pair-badge" title={`Always plays with ${partner.name}`}>
             🔗 {partner.name}

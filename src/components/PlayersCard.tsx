@@ -5,6 +5,7 @@ import { findPlayer, MAX_NAME_LENGTH } from '../game/players';
 import { useStore } from '../state/store';
 import type { PlayerId } from '../types';
 import PlayerRow from './PlayerRow';
+import SitOutsModal from './SitOutsModal';
 
 export default function PlayersCard() {
   const { state, dispatch } = useStore();
@@ -14,6 +15,9 @@ export default function PlayersCard() {
   const [bulkText, setBulkText] = useState('');
   // The player whose "pair with…" picker is open, if any.
   const [pickingPartnerFor, setPickingPartnerFor] = useState<PlayerId | null>(null);
+  const [sitOutsOpen, setSitOutsOpen] = useState(false);
+  // Sit-outs are counted in round robin, where the queue chooses who sits out.
+  const hasSitOuts = state.queueType === 'roundRobin' || players.some((p) => p.sitOuts > 0);
 
   const partners = fixedPartners(players);
   const isOnCourt = (id: PlayerId) => courtOf(state.courts, id) != null;
@@ -63,6 +67,16 @@ export default function PlayersCard() {
         <button className="btn-ghost" style={{ flex: 1 }} onClick={clearAll}>
           Clear all
         </button>
+        {hasSitOuts && (
+          <button
+            className="btn-ghost"
+            style={{ flex: 1 }}
+            onClick={() => setSitOutsOpen(true)}
+            title="How many rounds each player has sat out"
+          >
+            Sat out
+          </button>
+        )}
       </div>
       {bulkOpen && (
         <>
@@ -103,6 +117,8 @@ export default function PlayersCard() {
           })}
         </ul>
       )}
+
+      {sitOutsOpen && <SitOutsModal onClose={() => setSitOutsOpen(false)} />}
     </div>
   );
 }
