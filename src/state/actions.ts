@@ -23,6 +23,11 @@ export type Action =
     }
   | { type: 'EDIT_COURT_PLAYERS'; courtIdx: number; teamA: Team; teamB: Team }
   | { type: 'FILL_COURT'; courtIdx: number; teamA: Team; teamB: Team }
+  // Line-up mode
+  | { type: 'LINE_UP'; id: PlayerId }
+  | { type: 'JOIN_GROUP'; id: PlayerId; groupId: string; side?: TeamSide }
+  | { type: 'SWAP_IN_LINE'; a: PlayerId; b: PlayerId }
+  | { type: 'LEAVE_GROUP'; id: PlayerId }
   // Session
   | { type: 'SET_SESSION_NAME'; value: string }
   | { type: 'SET_SESSION_DATE'; value: string }

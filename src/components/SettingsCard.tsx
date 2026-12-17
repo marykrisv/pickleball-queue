@@ -19,6 +19,10 @@ const QUEUE_TYPE_INFO: Record<QueueType, { label: string; hint: string }> = {
     label: 'Round robin',
     hint: 'Everyone comes off after each game and waits for the other courts to finish. Then new games start together, with partners and opponents mixed so you play with different people. Sitting out is shared around evenly.',
   },
+  lineUp: {
+    label: 'Line up by name',
+    hint: 'Everyone starts on the waitlist. A player lines up to start a line, and others join it on either side of the vs: as a partner, or to play against them. A line of four goes on the next free court, and after the game all four go back to the waitlist.',
+  },
 };
 
 export default function SettingsCard() {

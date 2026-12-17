@@ -8,6 +8,7 @@ export function initialState(): AppState {
     sessionDate: todayISO(),
     players: [],
     waiting: [],
+    groups: [],
     winnersQueue: [],
     losersQueue: [],
     courts: [],

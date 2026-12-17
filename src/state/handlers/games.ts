@@ -76,6 +76,14 @@ function movePlayersOn(
         courts: withCourt(emptyCourt(court.id)),
       };
 
+    case 'lineUp':
+      // All four go back to the waitlist, to line up again with whoever they like.
+      return {
+        ...state,
+        waiting: [...state.waiting, ...losers, ...winners],
+        courts: withCourt(emptyCourt(court.id)),
+      };
+
     case 'winnersStay':
       return winnersStayOn(state, courtIdx, court, winners, losers);
   }

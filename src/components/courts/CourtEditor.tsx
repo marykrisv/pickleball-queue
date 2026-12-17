@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isPlaying, playersOnCourts } from '../../game/courts';
 import { fixedPartners, takeFromLine } from '../../game/fixedPairs';
+import { playersInGroups } from '../../game/lineUp';
 import { useStore } from '../../state/store';
 import type { AppState, Court, PlayerId, Team, TeamSide } from '../../types';
 import { replaceAt } from '../../util';
@@ -97,7 +98,12 @@ export default function CourtEditor({ court, courtIdx, onDone }: Props) {
  */
 function firstFourInLine(state: AppState): Slots {
   const partners = fixedPartners(state.players);
-  const line = [...state.waiting, ...state.winnersQueue, ...state.losersQueue];
+  const line = [
+    ...playersInGroups(state.groups),
+    ...state.waiting,
+    ...state.winnersQueue,
+    ...state.losersQueue,
+  ];
   const four = takeFromLine(line, 4, partners) ?? line.slice(0, 4);
 
   const inPair = (id: PlayerId) => {

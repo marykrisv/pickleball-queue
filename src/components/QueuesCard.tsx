@@ -5,17 +5,32 @@ import { playerName } from '../game/players';
 import { usesSingleLine } from '../game/queueTypes';
 import { useStore } from '../state/store';
 import type { Bracket, PlayerId, QueueType } from '../types';
+import LineUpQueues from './LineUpQueues';
 
 const MODE_PILLS: Record<QueueType, string> = {
   roundRobin: 'Round robin',
   winnersStay: 'Winners stay',
   brackets: 'W/L brackets',
+  lineUp: 'Line up',
 };
 
 export default function QueuesCard() {
   const { state } = useStore();
-  const singleLine = usesSingleLine(state.queueType);
+  return (
+    <div className="card">
+      <h2>
+        Queues <span className="pill">{MODE_PILLS[state.queueType]}</span>
+      </h2>
+      {state.queueType === 'lineUp' ? <LineUpQueues /> : <WaitingLines />}
+      <RestingList />
+    </div>
+  );
+}
 
+/** The lines players wait in under the automatic queue types. */
+function WaitingLines() {
+  const { state } = useStore();
+  const singleLine = usesSingleLine(state.queueType);
   // In bracket mode, always show which bracket is up next so the alternation is
   // visible even while the waiting line is also filling courts.
   const nextBracket =
@@ -24,26 +39,20 @@ export default function QueuesCard() {
       : null;
 
   return (
-    <div className="card">
-      <h2>
-        Queues <span className="pill">{MODE_PILLS[state.queueType]}</span>
-      </h2>
-      <div className={`queues-grid ${singleLine ? 'single' : ''}`}>
-        {!singleLine && (
-          <>
-            <BracketQueue bracket="winners" isNext={nextBracket === 'winners'} />
-            <BracketQueue bracket="losers" isNext={nextBracket === 'losers'} />
-          </>
-        )}
-        <div className="queue-card initial">
-          <h3>
-            {singleLine ? 'Waiting Line' : 'Waiting'}{' '}
-            <span className="count">{state.waiting.length}</span>
-          </h3>
-          <QueueList ids={state.waiting} nextIds={playsNextRound(state)} />
-        </div>
+    <div className={`queues-grid ${singleLine ? 'single' : ''}`}>
+      {!singleLine && (
+        <>
+          <BracketQueue bracket="winners" isNext={nextBracket === 'winners'} />
+          <BracketQueue bracket="losers" isNext={nextBracket === 'losers'} />
+        </>
+      )}
+      <div className="queue-card initial">
+        <h3>
+          {singleLine ? 'Waiting Line' : 'Waiting'}{' '}
+          <span className="count">{state.waiting.length}</span>
+        </h3>
+        <QueueList ids={state.waiting} nextIds={playsNextRound(state)} />
       </div>
-      <RestingList />
     </div>
   );
 }

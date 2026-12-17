@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { playersOnCourts } from '../../game/courts';
 import { heldInLine } from '../../game/fillCourts';
+import { GROUP_SIZE, groupSize } from '../../game/lineUp';
 import { usesSingleLine } from '../../game/queueTypes';
 import { courtDoneThisRound, waitingForRound } from '../../game/roundRobin';
 import { useStore } from '../../state/store';
@@ -10,6 +11,13 @@ import CourtHeader from './CourtHeader';
 
 /** Why the court is empty, or what it is waiting for. */
 function emptyCourtMessage(state: AppState, court: EmptyCourtType): string {
+  if (state.queueType === 'lineUp') {
+    // A group of four would already be on this court, so the line has none.
+    if (state.groups.length === 0) return 'Waiting for players to line up';
+    const missing = GROUP_SIZE - groupSize(state.groups[0]);
+    return `Waiting for a group of four — the first group needs ${missing} more`;
+  }
+
   // Some people in line can't go on yet: round robin waits for every court to
   // finish, and someone paired mid-game waits for their partner's game to end.
   const held = heldInLine(state);

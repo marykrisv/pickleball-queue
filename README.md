@@ -37,10 +37,11 @@ One-time setup: in the repo on GitHub, go to **Settings → Pages** and set **So
 - Fixed pairs: link two players so they are always picked together and always on the same team. Pair or unpair at any time, including mid-game — two paired while apart finish the game they are in, then join up. If one of a pair rests, the pair is unpaired so the other keeps playing. Pairs never split, so unpaired players team up with each other; if only one player is left unpaired, the queue marks them as having no one to team with
 - Configurable number of courts
 - Pick players by hand: edit who is on a court mid-game, or choose four yourself to start a game on an empty court
-- Three queue types, picked under Settings → Queue type and switchable mid-session:
+- Four queue types, picked under Settings → Queue type and switchable mid-session:
   - **Winners stay & split** — one line; winners stay on and split, out after a 2-game streak
   - **Winners / losers brackets** — winners play winners and losers play losers, alternating
   - **Round robin** — all four come off after each game and wait for the other courts to finish; the next games then start together, with partners and opponents mixed so people play with different players. Sitting out is shared around: whoever sat out the last round plays the next, the people who have sat out least are the next to sit, and each player's sit-out count is shown under **Sat out** in the Players card and in the leaderboard
+  - **Line up by name** — everyone starts on the waitlist; a player lines up to start a line, and others join it on either side of the **vs**: on the same side to partner someone, on the other side to play against them. A line of four goes on the next free court with the sides as set, and after the game all four go back to the waitlist. Names can be dragged (mouse or touch) from the waitlist onto a side, across the vs to change sides, onto another lined-up name to swap the two, to another line, back to the waitlist, or into the empty **Next line** at the back to skip the lines ahead. The menu beside each waitlist name does the same without dragging: a new line, team up with someone, or play against them. A fixed pair moves as one — they line up, change sides and step out together, and a move that would part them is refused
 - Live per-court timers; durations captured into history
 - Score entry on each court: type both teams' scores and save; the higher score wins, and scores show in the game history and exports
 - Undo (Cmd/Ctrl+Z) for every mutation
@@ -68,6 +69,7 @@ src/
     fillCourts.ts   Seating the next four on an empty court
     winnersStay.ts  Winners stay & split
     roundRobin.ts   Round robin picking and team mixing
+    lineUp.ts       Line up by name: groups and the waitlist
     fixedPairs.ts   Keeping fixed pairs together
     lines.ts        The waiting line and the winners/losers queues
     courts.ts, teams.ts, players.ts, results.ts, scores.ts, leaderboard.ts, queueTypes.ts

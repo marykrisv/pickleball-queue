@@ -42,8 +42,19 @@ export interface Matchup {
  *  - winnersStay: one line; winners stay on and split, and come off after a streak.
  *  - brackets: winners play winners and losers play losers, taking turns.
  *  - roundRobin: all four come off after each game and partners are mixed.
+ *  - lineUp: players line up in groups with who they want to play with.
  */
-export type QueueType = 'winnersStay' | 'brackets' | 'roundRobin';
+export type QueueType = 'winnersStay' | 'brackets' | 'roundRobin' | 'lineUp';
+
+/**
+ * Line-up mode: players who have lined up to play together, on the side each
+ * chose. Up to two a side; four make a game.
+ */
+export interface LineUpGroup {
+  id: string;
+  teamA: PlayerId[];
+  teamB: PlayerId[];
+}
 
 export type Bracket = 'winners' | 'losers';
 
@@ -56,6 +67,7 @@ export type CourtSource =
   | 'continued'
   | 'round-robin'
   | 'mixed'
+  | 'line-up'
   | 'manual';
 
 export interface EmptyCourt {
@@ -111,8 +123,13 @@ export interface AppState {
   sessionName: string;
   sessionDate: string;
   players: Player[];
-  /** Everyone in line (winners stay, round robin), or those yet to play (brackets). */
+  /**
+   * Everyone in line (winners stay, round robin), those yet to play
+   * (brackets), or the waitlist of people who haven't lined up (line-up).
+   */
   waiting: PlayerId[];
+  /** Line-up mode: the groups lined up for a court, first in line first. Empty in other modes. */
+  groups: LineUpGroup[];
   winnersQueue: PlayerId[];
   losersQueue: PlayerId[];
   courts: Court[];

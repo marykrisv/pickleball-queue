@@ -1,6 +1,7 @@
 import type { AppState } from '../types';
 import type { Action } from './actions';
 import { editCourtPlayers, fillCourtByHand, recordWin } from './handlers/games';
+import { joinGroup, leaveGroup, lineUp, swapInLine } from './handlers/lineUp';
 import {
   addPlayer,
   bulkAddPlayers,
@@ -50,6 +51,15 @@ export function reducer(state: AppState, action: Action): AppState {
       return editCourtPlayers(state, action);
     case 'FILL_COURT':
       return fillCourtByHand(state, action);
+
+    case 'LINE_UP':
+      return lineUp(state, action);
+    case 'JOIN_GROUP':
+      return joinGroup(state, action);
+    case 'SWAP_IN_LINE':
+      return swapInLine(state, action);
+    case 'LEAVE_GROUP':
+      return leaveGroup(state, action);
 
     case 'SET_SESSION_NAME':
       return { ...state, sessionName: action.value };

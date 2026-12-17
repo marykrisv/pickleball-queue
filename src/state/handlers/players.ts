@@ -4,6 +4,7 @@ import { courtOf } from '../../game/courts';
 import { autoFillCourts } from '../../game/fillCourts';
 import { fixedPartners } from '../../game/fixedPairs';
 import { foldBracketsIntoWaiting, removeFromLines, reunitePairs } from '../../game/lines';
+import { pairsTogetherInGroups } from '../../game/lineUp';
 import { createPlayer, findPlayer, levelSitOuts, tidyName } from '../../game/players';
 import type { AppState, Player, PlayerId } from '../../types';
 import { plural } from '../../util';
@@ -117,7 +118,9 @@ function resume(state: AppState, player: Player): AppState {
       ),
       // They rejoin at the back of the line.
       waiting: [...next.waiting, player.id],
-      toast: toast(`${player.name} is back in the queue`),
+      toast: toast(
+        `${player.name} is back ${state.queueType === 'lineUp' ? 'on the waitlist' : 'in the queue'}`
+      ),
     })
   );
 }
@@ -156,7 +159,7 @@ export function pairPlayers(state: AppState, { a, b }: ActionOf<'PAIR_PLAYERS'>)
     ),
   };
   // If the two are in different lines, the second joins the first one's line.
-  return autoFillCourts(reunitePairs(paired, [b]));
+  return autoFillCourts(pairsTogetherInGroups(reunitePairs(paired, [b])));
 }
 
 /** The reason two players can't be paired right now, or null if they can. */

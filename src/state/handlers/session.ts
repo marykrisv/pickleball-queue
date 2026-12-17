@@ -4,6 +4,7 @@ import { emptyCourt, MAX_COURTS, MIN_COURTS, resizeCourts, setupCourts } from '.
 import { autoFillCourts } from '../../game/fillCourts';
 import { fixedPartners, keepPairsTogether } from '../../game/fixedPairs';
 import { foldBracketsIntoWaiting, reunitePairs } from '../../game/lines';
+import { foldGroupsIntoWaiting } from '../../game/lineUp';
 import { MIN_PLAYERS_TO_START } from '../../game/players';
 import type { AppState } from '../../types';
 import { shuffle } from '../../util';
@@ -13,9 +14,11 @@ import { toast, undoStackWith, withToast } from '../helpers';
 
 export function setQueueType(state: AppState, { value }: ActionOf<'SET_QUEUE_TYPE'>): AppState {
   if (value === state.queueType) return state;
+  // Groups belong to line-up mode; leaving it puts everyone back in one line.
+  const from = state.queueType === 'lineUp' ? foldGroupsIntoWaiting(state) : state;
   return autoFillCourts(
     foldBracketsIntoWaiting({
-      ...state,
+      ...from,
       undoStack: undoStackWith(state, 'change queue type'),
       queueType: value,
       // A round robin round starts from here: nobody has played in it yet.
@@ -48,9 +51,8 @@ export function setNumCourts(state: AppState, { value }: ActionOf<'SET_NUM_COURT
     const closed = state.numCourts - numCourts;
     const what = closed === 1 ? 'Court' : `${closed} courts`;
     resized.waiting = [...displaced, ...state.waiting];
-    resized.toast = toast(
-      `${what} removed — ${displaced.length} players moved to the front of the line`
-    );
+    const where = state.queueType === 'lineUp' ? 'the top of the waitlist' : 'the front of the line';
+    resized.toast = toast(`${what} removed — ${displaced.length} players moved to ${where}`);
   }
   return autoFillCourts(foldBracketsIntoWaiting(reunitePairs(resized, displaced)));
 }
@@ -64,7 +66,11 @@ export function startGames(state: AppState): AppState {
     ...state,
     undoStack: undoStackWith(state, 'start games'),
     started: true,
-    waiting: keepPairsTogether(shuffle(state.waiting), fixedPartners(state.players)),
+    // The line is drawn at random, except in line-up mode where players choose their own groups.
+    waiting:
+      state.queueType === 'lineUp'
+        ? state.waiting
+        : keepPairsTogether(shuffle(state.waiting), fixedPartners(state.players)),
     nextBracket: 'winners',
     courts: setupCourts(state.courts, state.numCourts),
   });
@@ -78,6 +84,7 @@ export function resetRound(state: AppState): AppState {
     undoStack: undoStackWith(state, 'reset round'),
     started: false,
     waiting: keepPairsTogether(activeIds, fixedPartners(state.players)),
+    groups: [],
     winnersQueue: [],
     losersQueue: [],
     nextBracket: 'winners',

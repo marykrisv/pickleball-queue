@@ -1,12 +1,12 @@
 import type { Player, QueueType } from '../types';
 
-export const QUEUE_TYPES: readonly QueueType[] = ['winnersStay', 'brackets', 'roundRobin'];
+export const QUEUE_TYPES: readonly QueueType[] = ['winnersStay', 'brackets', 'roundRobin', 'lineUp'];
 
 export function isQueueType(value: unknown): value is QueueType {
   return QUEUE_TYPES.includes(value as QueueType);
 }
 
-/** True when everyone waits in one line (winners stay and round robin). */
+/** True when there are no winners and losers queues (every type but brackets). */
 export function usesSingleLine(queueType: QueueType): boolean {
   return queueType !== 'brackets';
 }

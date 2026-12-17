@@ -3,7 +3,15 @@
 import { reclaimStrandedPlayers } from '../game/fillCourts';
 import { restorePlayer } from '../game/players';
 import { resolveQueueType } from '../game/queueTypes';
-import type { AppState, ArchivedSession, GameRecord, SavedState } from '../types';
+import { uid } from '../util';
+import type {
+  AppState,
+  ArchivedSession,
+  GameRecord,
+  LineUpGroup,
+  PlayerId,
+  SavedState,
+} from '../types';
 import { initialState } from './initialState';
 
 const LIVE_STATE_KEY = 'pickleball_live_state_v1';
@@ -35,6 +43,16 @@ export function saveLiveState(state: AppState): void {
   }
 }
 
+/** A line-up group as saved; one saved before sides could be set is split two and two. */
+function restoreGroup(saved: Partial<LineUpGroup> & { players?: PlayerId[] }): LineUpGroup {
+  const ids = (list: unknown): PlayerId[] => (Array.isArray(list) ? list : []);
+  const inOrder = ids(saved.players);
+  if (inOrder.length > 0) {
+    return { id: saved.id ?? uid(), teamA: inOrder.slice(0, 2), teamB: inOrder.slice(2, 4) };
+  }
+  return { id: saved.id ?? uid(), teamA: ids(saved.teamA), teamB: ids(saved.teamB) };
+}
+
 /** Builds a full state from saved data, filling in anything older versions didn't save. */
 function restoreState(saved: Record<string, unknown>): AppState {
   // The undo stack and toast belong to a page load, so they are never restored.
@@ -42,6 +60,7 @@ function restoreState(saved: Record<string, unknown>): AppState {
   const state = { ...initialState(), ...fields } as AppState;
 
   state.players = state.players.map(restorePlayer);
+  state.groups = Array.isArray(state.groups) ? state.groups.map(restoreGroup) : [];
   // Dates are saved as strings.
   state.history = state.history.map((game: GameRecord) => ({ ...game, time: new Date(game.time) }));
   if (state.nextBracket !== 'losers') state.nextBracket = 'winners';

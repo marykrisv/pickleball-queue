@@ -4,6 +4,7 @@
 import type { AppState, Bracket, LineKey, Lines, PlayerId } from '../types';
 import { without } from '../util';
 import { fixedPartners, keepPairsTogether } from './fixedPairs';
+import { withoutFromGroups } from './lineUp';
 import { usesSingleLine } from './queueTypes';
 
 export const LINE_KEYS: readonly LineKey[] = ['waiting', 'winnersQueue', 'losersQueue'];
@@ -21,10 +22,11 @@ export function bracketQueue(state: AppState, bracket: Bracket): PlayerId[] {
   return state[BRACKET_QUEUE[bracket]];
 }
 
-/** Takes the given players out of whichever line they are standing in. */
+/** Takes the given players out of whichever line or line-up group they are standing in. */
 export function removeFromLines(state: AppState, ids: readonly PlayerId[]): AppState {
   return {
     ...state,
+    groups: withoutFromGroups(state.groups, ids),
     waiting: without(state.waiting, ids),
     winnersQueue: without(state.winnersQueue, ids),
     losersQueue: without(state.losersQueue, ids),

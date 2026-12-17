@@ -1,15 +1,19 @@
 import { isPlaying } from '../game/courts';
 import { heldInLine } from '../game/fillCourts';
 import { getNextBracket } from '../game/lines';
+import { fixedPartners } from '../game/fixedPairs';
+import { GROUP_SIZE, groupMatchup, groupSize, isFull } from '../game/lineUp';
+import { MIN_PLAYERS_TO_START, playerName } from '../game/players';
 import { courtDoneThisRound, waitingForRound } from '../game/roundRobin';
 import { useStore } from '../state/store';
-import type { AppState, QueueType } from '../types';
+import type { AppState, PlayerId, QueueType } from '../types';
 import UndoButton from './UndoButton';
 
 const MODE_BADGES: Record<QueueType, { className: string; label: string }> = {
   roundRobin: { className: 'round-robin', label: 'Round Robin Mode' },
   winnersStay: { className: 'single', label: 'Winners Stay Mode' },
   brackets: { className: 'brackets', label: 'W/L Brackets Mode' },
+  lineUp: { className: 'line-up', label: 'Line Up Mode' },
 };
 
 const RULES_NOTE: Partial<Record<QueueType, string>> = {
@@ -28,6 +32,8 @@ interface NextUp {
 
 /** Who goes on the next free court. */
 function getNextUp(state: AppState): NextUp {
+  if (state.queueType === 'lineUp') return nextLineUp(state);
+
   // Some people in line can't go on yet: round robin waits for every court to
   // finish, and someone paired mid-game waits for their partner's game to end.
   const held = heldInLine(state);
@@ -62,6 +68,26 @@ function getNextUp(state: AppState): NextUp {
   return { name, detail, autoFills: true };
 }
 
+/** Line-up mode: the first group of four waiting for a court, or what the line still needs. */
+function nextLineUp(state: AppState): NextUp {
+  const note = 'A group of four goes on the next free court';
+  const { groups } = state;
+  if (groups.length === 0) {
+    return { name: 'No one lined up', detail: 'Line up a name from the waitlist to start a group' };
+  }
+  const ready = groups.filter(isFull);
+  if (ready.length === 0) {
+    const missing = GROUP_SIZE - groupSize(groups[0]);
+    return { name: 'Waiting for a group of four', detail: `The first group needs ${missing} more • ${note}` };
+  }
+  const partners = fixedPartners(state.players);
+  const { teamA, teamB } = groupMatchup(ready[0], partners);
+  const team = (ids: readonly PlayerId[]) => ids.map((id) => playerName(state.players, id)).join(' & ');
+  const names = `${team(teamA)} vs ${team(teamB)}`;
+  const others = ready.length > 1 ? ` • ${ready.length - 1} more ready behind them` : '';
+  return { name: names, detail: `On the next free court${others}` };
+}
+
 export default function NextUpBar() {
   const { state } = useStore();
   const label = state.queueType === 'brackets' ? 'Next bracket up' : 'Next up';
@@ -71,7 +97,11 @@ export default function NextUpBar() {
       <div className="next-up">
         <div>
           <div className="next-up-label">{label}</div>
-          <div className="next-up-value">Add players to get started</div>
+          <div className="next-up-value">
+            {state.players.length >= MIN_PLAYERS_TO_START
+              ? 'Press "Start Games" to begin'
+              : 'Add players to get started'}
+          </div>
         </div>
         <UndoButton style={{ marginLeft: 'auto' }} />
       </div>

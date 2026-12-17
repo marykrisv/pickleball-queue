@@ -18,6 +18,7 @@ import {
   otherBracket,
   removeFromLines,
 } from './lines';
+import { groupPlayers, isFull, playersInGroups, startLineUpGames } from './lineUp';
 import { usesSingleLine } from './queueTypes';
 import {
   byTurnToPlay,
@@ -32,6 +33,8 @@ import { freshMatchup } from './teams';
 /** Fills every empty court that can be filled. Call after anything that changes who is in line. */
 export function autoFillCourts(state: AppState): AppState {
   if (!state.started) return state;
+  // Line-up mode only ever seats a group of four that lined up together.
+  if (state.queueType === 'lineUp') return startLineUpGames(state);
   // Round robin fills every court together once the last game has finished.
   if (state.queueType === 'roundRobin' && !state.courts.some(isPlaying)) return startRound(state);
 
@@ -103,6 +106,11 @@ export function heldInLine(state: AppState): Set<PlayerId> {
  * null if four aren't ready. Players who are held in line are passed over.
  */
 export function pickNextFour(state: AppState): NextFour | null {
+  if (state.queueType === 'lineUp') {
+    const group = state.groups.find(isFull);
+    return group ? { players: groupPlayers(group), source: 'line-up' } : null;
+  }
+
   const partners = fixedPartners(state.players);
   const held = heldInLine(state);
   const ready = (line: readonly PlayerId[]) => line.filter((id) => !held.has(id));
@@ -297,6 +305,7 @@ export function reclaimStrandedPlayers(state: AppState): AppState {
     ...state.waiting,
     ...state.winnersQueue,
     ...state.losersQueue,
+    ...playersInGroups(state.groups),
     ...playersOnCourts(state.courts),
   ]);
   const stranded = state.players
